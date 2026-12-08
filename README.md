@@ -53,7 +53,7 @@ Prerequisites: Node 20+, Docker (or any Postgres 16 instance).
 npm install
 docker compose up -d          # Postgres on host port 5433
 cp .env.example apps/api/.env # then edit the values
-cp .env.example apps/web/.env.local  # keep only API_URL and NEXT_PUBLIC_SITE_URL
+# create apps/web/.env.local with API_URL and NEXT_PUBLIC_SITE_URL
 npm run db:migrate
 npm run db:seed
 npm run dev                   # api :4000, web :3000

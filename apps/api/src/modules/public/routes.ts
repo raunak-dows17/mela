@@ -1,7 +1,9 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../db.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
+import { param } from "../../lib/event-access.js";
 import { registrationCode } from "../../lib/codes.js";
 import { sendConfirmationEmail } from "../../lib/mailer.js";
 import { env } from "../../env.js";
@@ -19,6 +21,14 @@ import {
 
 export const publicRouter = Router();
 
+const registerLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: { message: "Too many attempts. Please wait a minute." } },
+});
+
 const emailDate = (date: Date) =>
   new Intl.DateTimeFormat("en-IN", {
     weekday: "short",
@@ -32,7 +42,7 @@ const emailDate = (date: Date) =>
 
 publicRouter.get("/events/:slug", async (req, res) => {
   const event = await prisma.event.findUnique({
-    where: { slug: req.params.slug },
+    where: { slug: param(req, "slug") },
     include: {
       organization: { select: { name: true, logoUrl: true, description: true } },
       sections: { where: { isVisible: true }, orderBy: { position: "asc" } },
@@ -65,8 +75,8 @@ publicRouter.get("/events/:slug", async (req, res) => {
   });
 });
 
-publicRouter.post("/events/:slug/register", async (req, res) => {
-  const event = await prisma.event.findUnique({ where: { slug: req.params.slug } });
+publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) => {
+  const event = await prisma.event.findUnique({ where: { slug: param(req, "slug") } });
   if (!event || event.status !== "PUBLISHED") throw notFound("Event not found");
 
   const input = registrationCoreSchema.parse(req.body);
@@ -161,7 +171,7 @@ publicRouter.post("/events/:slug/register", async (req, res) => {
 
 publicRouter.get("/registrations/:code", async (req, res) => {
   const registration = await prisma.registration.findUnique({
-    where: { code: req.params.code.toUpperCase() },
+    where: { code: param(req, "code").toUpperCase() },
     include: {
       event: { select: { id: true, name: true, slug: true, startsAt: true, endsAt: true, venue: true, mode: true, onlineUrl: true, organizerName: true } },
       ticketCategory: { select: { name: true } },
