@@ -1,0 +1,184 @@
+import { Router } from "express";
+import { Prisma } from "@prisma/client";
+import { prisma } from "../../db.js";
+import { badRequest, conflict, notFound } from "../../lib/errors.js";
+import { registrationCode } from "../../lib/codes.js";
+import { sendConfirmationEmail } from "../../lib/mailer.js";
+import { env } from "../../env.js";
+import {
+  buildAnswersSchema,
+  registrationCoreSchema,
+  type FieldType,
+} from "@mela/shared";
+import {
+  getRegistrationCounts,
+  publicEvent,
+  registrationState,
+  withSeats,
+} from "../events/service.js";
+
+export const publicRouter = Router();
+
+const emailDate = (date: Date) =>
+  new Intl.DateTimeFormat("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  }).format(date);
+
+publicRouter.get("/events/:slug", async (req, res) => {
+  const event = await prisma.event.findUnique({
+    where: { slug: req.params.slug },
+    include: {
+      organization: { select: { name: true, logoUrl: true, description: true } },
+      sections: { where: { isVisible: true }, orderBy: { position: "asc" } },
+      formFields: { orderBy: { position: "asc" } },
+      ticketCategories: { orderBy: { position: "asc" } },
+    },
+  });
+
+  if (!event || event.status !== "PUBLISHED") throw notFound("Event not found");
+
+  const counts = await getRegistrationCounts(event.id);
+  const tickets = withSeats(event.ticketCategories, counts);
+  const categorySeats = event.ticketCategories.reduce((sum, c) => sum + c.capacity, 0);
+  const seatsRemaining = Math.max(
+    0,
+    Math.min(
+      event.maxRegistrations ? event.maxRegistrations - counts.total : Infinity,
+      categorySeats - counts.total,
+    ),
+  );
+
+  res.json({
+    event: publicEvent(event),
+    organization: event.organization,
+    sections: event.sections,
+    formFields: event.formFields,
+    tickets,
+    state: registrationState(event, event.ticketCategories, counts),
+    seatsRemaining,
+  });
+});
+
+publicRouter.post("/events/:slug/register", async (req, res) => {
+  const event = await prisma.event.findUnique({ where: { slug: req.params.slug } });
+  if (!event || event.status !== "PUBLISHED") throw notFound("Event not found");
+
+  const input = registrationCoreSchema.parse(req.body);
+  const fields = await prisma.formField.findMany({
+    where: { eventId: event.id },
+    orderBy: { position: "asc" },
+  });
+
+  const answers = buildAnswersSchema(
+    fields.map((field) => ({
+      key: field.key,
+      type: field.type as FieldType,
+      isRequired: field.isRequired,
+      options: Array.isArray(field.options) ? (field.options as string[]) : null,
+    })),
+  ).parse(req.body.answers ?? {});
+
+  const category = await prisma.ticketCategory.findFirst({
+    where: { id: input.ticketCategoryId, eventId: event.id },
+  });
+  if (!category) throw badRequest("Choose a valid ticket category");
+
+  let created;
+  try {
+    created = await prisma.$transaction(async (tx) => {
+      // Serialise registrations for this event so two people cannot take the last seat.
+      await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${event.id} FOR UPDATE`;
+      const fresh = await tx.event.findUniqueOrThrow({ where: { id: event.id } });
+
+      if (fresh.status !== "PUBLISHED") throw badRequest("Registration is not open");
+      if (fresh.registrationClosed) throw badRequest("Registration is closed");
+      const now = new Date();
+      if (fresh.regOpensAt && now < fresh.regOpensAt) {
+        throw badRequest("Registration has not opened yet");
+      }
+      if (fresh.regClosesAt && now > fresh.regClosesAt) {
+        throw badRequest("Registration has closed");
+      }
+
+      const [eventCount, categoryCount, duplicate] = await Promise.all([
+        tx.registration.count({ where: { eventId: fresh.id, status: "CONFIRMED" } }),
+        tx.registration.count({
+          where: { ticketCategoryId: category.id, status: "CONFIRMED" },
+        }),
+        tx.registration.findFirst({
+          where: { eventId: fresh.id, email: input.email, status: "CONFIRMED" },
+          select: { id: true },
+        }),
+      ]);
+
+      if (duplicate) throw conflict("This email is already registered for this event");
+      if (fresh.maxRegistrations && eventCount >= fresh.maxRegistrations) {
+        throw conflict("This event is full");
+      }
+      if (categoryCount >= category.capacity) {
+        throw conflict("This ticket category is sold out");
+      }
+
+      return tx.registration.create({
+        data: {
+          eventId: fresh.id,
+          ticketCategoryId: category.id,
+          code: registrationCode(),
+          name: input.name,
+          email: input.email,
+          phone: input.phone || null,
+          answers: answers as Prisma.InputJsonValue,
+        },
+      });
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw conflict("This email is already registered for this event");
+    }
+    throw error;
+  }
+
+  const confirmationUrl = `${env.WEB_URL}/event/${event.slug}/registered/${created.code}`;
+  void sendConfirmationEmail({
+    to: created.email,
+    name: created.name,
+    eventName: event.name,
+    eventDate: emailDate(event.startsAt),
+    venue: event.venue ?? "Online",
+    category: category.name,
+    code: created.code,
+    confirmationUrl,
+  }).catch((error) => console.error("confirmation email failed:", error));
+
+  res.status(201).json({ code: created.code, slug: event.slug });
+});
+
+publicRouter.get("/registrations/:code", async (req, res) => {
+  const registration = await prisma.registration.findUnique({
+    where: { code: req.params.code.toUpperCase() },
+    include: {
+      event: { select: { id: true, name: true, slug: true, startsAt: true, endsAt: true, venue: true, mode: true, onlineUrl: true, organizerName: true } },
+      ticketCategory: { select: { name: true } },
+    },
+  });
+
+  if (!registration) throw notFound("Registration not found");
+
+  res.json({
+    registration: {
+      code: registration.code,
+      name: registration.name,
+      email: registration.email,
+      status: registration.status,
+      createdAt: registration.createdAt,
+    },
+    event: registration.event,
+    ticketCategory: registration.ticketCategory,
+  });
+});
