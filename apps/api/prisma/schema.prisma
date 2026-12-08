@@ -1,0 +1,186 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String
+  passwordHash String
+  logoUrl      String?
+  description  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions Session[]
+  events   Event[]
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  tokenHash      String   @unique
+  organizationId String
+  expiresAt      DateTime
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+enum EventMode {
+  OFFLINE
+  ONLINE
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  UNPUBLISHED
+  CANCELLED
+}
+
+enum Template {
+  EDITORIAL
+  POSTER
+}
+
+model Event {
+  id                 String      @id @default(cuid())
+  organizationId     String
+  name               String
+  slug               String      @unique
+  description        String
+  category           String
+  startsAt           DateTime
+  endsAt             DateTime
+  mode               EventMode
+  venue              String?
+  onlineUrl          String?
+  organizerName      String
+  contactEmail       String
+  contactPhone       String
+  bannerUrl          String?
+  logoUrl            String?
+  status             EventStatus @default(DRAFT)
+  regOpensAt         DateTime?
+  regClosesAt        DateTime?
+  maxRegistrations   Int?
+  registrationClosed Boolean     @default(false)
+  template           Template    @default(EDITORIAL)
+  accentColor        String      @default("#E4572E")
+  fontFamily         String      @default("serif")
+  publishedAt        DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sections         EventSection[]
+  formFields       FormField[]
+  ticketCategories TicketCategory[]
+  registrations    Registration[]
+
+  @@index([organizationId, startsAt])
+  @@index([status])
+}
+
+enum SectionType {
+  ABOUT
+  HIGHLIGHTS
+  SCHEDULE
+  SPEAKERS
+  SPONSORS
+  VENUE
+  FAQS
+  CONTACT
+}
+
+model EventSection {
+  id        String      @id @default(cuid())
+  eventId   String
+  type      SectionType
+  position  Int
+  isVisible Boolean     @default(true)
+  content   Json
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, type])
+  @@index([eventId, position])
+}
+
+enum FieldType {
+  TEXT
+  TEXTAREA
+  EMAIL
+  PHONE
+  NUMBER
+  SELECT
+  RADIO
+  CHECKBOX
+  DATE
+}
+
+model FormField {
+  id          String    @id @default(cuid())
+  eventId     String
+  key         String
+  label       String
+  type        FieldType
+  isRequired  Boolean   @default(false)
+  placeholder String?
+  options     Json?
+  position    Int
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, key])
+  @@index([eventId, position])
+}
+
+model TicketCategory {
+  id          String  @id @default(cuid())
+  eventId     String
+  name        String
+  description String?
+  capacity    Int
+  position    Int
+
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrations Registration[]
+
+  @@unique([eventId, name])
+}
+
+enum RegistrationStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+model Registration {
+  id               String             @id @default(cuid())
+  eventId          String
+  ticketCategoryId String
+  code             String             @unique
+  name             String
+  email            String
+  phone            String?
+  answers          Json
+  status           RegistrationStatus @default(CONFIRMED)
+  createdAt        DateTime           @default(now())
+
+  event          Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketCategory TicketCategory @relation(fields: [ticketCategoryId], references: [id], onDelete: Restrict)
+
+  @@index([eventId, createdAt])
+  @@index([eventId, ticketCategoryId])
+  @@index([eventId, email])
+}
