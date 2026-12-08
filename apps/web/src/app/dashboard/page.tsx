@@ -159,7 +159,10 @@ export default function DashboardPage() {
                     <p className="truncate text-xs text-muted">{entry.event.name}</p>
                   </div>
                   <p className="shrink-0 text-xs text-muted">
-                    {formatDateTime(entry.createdAt).split(",")[0]}
+                    {new Date(entry.createdAt).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                    })}
                   </p>
                 </li>
               ))}
