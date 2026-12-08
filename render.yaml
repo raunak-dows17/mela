@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: mela-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build -w @mela/api
+    startCommand: npx prisma migrate deploy --schema apps/api/prisma/schema.prisma && npm run start -w @mela/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: WEB_URL
+        sync: false
+      - key: NODE_ENV
+        value: production
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
