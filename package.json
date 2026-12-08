@@ -1,0 +1,23 @@
+{
+  "name": "mela",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm-run-all --parallel dev:api dev:web",
+    "dev:api": "npm run dev -w @mela/api",
+    "dev:web": "npm run dev -w @mela/web",
+    "db:migrate": "npm run db:migrate -w @mela/api",
+    "db:seed": "npm run db:seed -w @mela/api",
+    "db:studio": "npm run db:studio -w @mela/api",
+    "build": "npm run build -w @mela/api && npm run build -w @mela/web",
+    "test": "npm run test -w @mela/api",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "npm-run-all": "^4.1.5",
+    "prettier": "^3.4.2"
+  }
+}
