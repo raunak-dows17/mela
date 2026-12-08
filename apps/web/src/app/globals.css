@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #faf7f2;
+  --color-paper: #fffdf9;
+  --color-ink: #14161a;
+  --color-muted: #6b6459;
+  --color-line: #e7dfd3;
+  --color-accent: #e4572e;
+  --color-accent-soft: #fbe9e3;
+  --color-success: #2f6f4e;
+  --color-danger: #b3341f;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-instrument-serif), Georgia, serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-cream);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: white;
+  }
+
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+.hero-serif {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.field-prose {
+  white-space: pre-line;
+  line-height: 1.7;
+}
