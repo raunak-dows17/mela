@@ -13,11 +13,11 @@ export const phoneSchema = z
   .trim()
   .regex(/^[0-9+\-\s()]{7,20}$/, "Enter a valid phone number");
 
-const optionalUrl = z.string().trim().url("Enter a valid URL").optional().or(z.literal(""));
+const optionalUrl = z.url("Enter a valid URL").trim().optional().or(z.literal(""));
 
 export const signupSchema = z.object({
   orgName: z.string().trim().min(2, "Organization name is too short").max(120),
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  email: z.email("Enter a valid email").trim().toLowerCase(),
   phone: phoneSchema,
   password: z.string().min(8, "Password must be at least 8 characters").max(72),
   description: z.string().trim().max(600).optional().or(z.literal("")),
@@ -25,8 +25,15 @@ export const signupSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  email: z.email("Enter a valid email").trim().toLowerCase(),
   password: z.string().min(1, "Password is required"),
+});
+
+export const orgUpdateSchema = z.object({
+  name: z.string().trim().min(2, "Name is too short").max(120).optional(),
+  phone: phoneSchema.optional(),
+  description: z.string().trim().max(600).optional().nullable(),
+  logoUrl: z.url("Enter a valid URL").trim().optional().nullable().or(z.literal("")),
 });
 
 const eventBase = z.object({
@@ -39,7 +46,7 @@ const eventBase = z.object({
   venue: z.string().trim().max(200).optional().or(z.literal("")),
   onlineUrl: optionalUrl,
   organizerName: z.string().trim().min(2, "Organizer name is required").max(120),
-  contactEmail: z.string().trim().email("Enter a valid contact email"),
+  contactEmail: z.email("Enter a valid contact email").trim(),
   contactPhone: phoneSchema,
   bannerUrl: optionalUrl,
   logoUrl: optionalUrl,
@@ -118,7 +125,11 @@ export const themeSchema = z.object({
 export const ticketSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(60),
   description: z.string().trim().max(300).optional().or(z.literal("")),
-  capacity: z.coerce.number().int("Capacity must be a whole number").min(1, "Capacity must be at least 1").max(100000),
+  capacity: z.coerce
+    .number()
+    .int("Capacity must be a whole number")
+    .min(1, "Capacity must be at least 1")
+    .max(100000),
 });
 
 export const eventLimitsSchema = z.object({

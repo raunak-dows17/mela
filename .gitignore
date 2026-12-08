@@ -11,6 +11,8 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+*.tsbuildinfo
+apps/web/AGENTS.md
 
 apps/api/uploads/
 prisma-debug.log

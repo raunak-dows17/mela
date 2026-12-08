@@ -9,10 +9,6 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "isolatedModules": true,
-    "baseUrl": ".",
-    "paths": {
-      "@mela/shared": ["packages/shared/src/index.ts"]
-    }
+    "isolatedModules": true
   }
 }
