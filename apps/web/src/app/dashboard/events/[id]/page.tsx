@@ -59,6 +59,7 @@ export default function EventOverviewPage() {
 
   const saveLimits = async () => {
     setLimitsError("");
+    setBusy("limits");
     try {
       await api.patch(`/events/${event.id}/limits`, {
         maxRegistrations: maxRegistrations ? Number(maxRegistrations) : null,
@@ -69,6 +70,8 @@ export default function EventOverviewPage() {
       toast.success("Registration limits saved");
     } catch (error) {
       setLimitsError(error instanceof ApiError ? error.message : "Could not save limits");
+    } finally {
+      setBusy(null);
     }
   };
 

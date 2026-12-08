@@ -43,5 +43,5 @@ export async function storeImage(buffer: Buffer, mimetype: string, organizationI
   await mkdir(dir, { recursive: true });
   const filename = `${Date.now()}-${randomBytes(6).toString("hex")}.${extensionFor(mimetype)}`;
   await writeFile(path.join(dir, filename), buffer);
-  return `/api/uploads/static/${filename}`;
+  return `${env.WEB_URL}/api/uploads/static/${filename}`;
 }
