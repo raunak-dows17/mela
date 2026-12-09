@@ -7,6 +7,9 @@ const schema = z.object({
   WEB_URL: z.string().url(),
   PORT: z.coerce.number().default(4000),
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  // Number of proxies in front of Express (0 disables X-Forwarded-For). The API
+  // sits behind the Next.js rewrite in production; Railway adds one more hop.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),

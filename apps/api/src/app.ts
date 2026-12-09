@@ -5,7 +5,7 @@ import cookieParser from "cookie-parser";
 import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { AppError } from "./lib/errors";
-import { isProd } from "./env";
+import { isProd, env } from "./env";
 import { authRouter } from "./modules/auth/routes";
 import { dashboardRouter } from "./modules/dashboard/routes";
 import { eventsRouter } from "./modules/events/routes";
@@ -16,7 +16,7 @@ import { requireAuth } from "./middleware/require-auth";
 export function createApp() {
   const app = express();
 
-  app.set("trust proxy", 1);
+  app.set("trust proxy", env.TRUST_PROXY);
   app.use(helmet());
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
@@ -57,6 +57,12 @@ export function createApp() {
 
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         res.status(409).json({ error: { message: "That value is already taken." } });
+        return;
+      }
+
+      // express.json() throws this for truncated or invalid JSON bodies.
+      if (err instanceof SyntaxError && "body" in err) {
+        res.status(400).json({ error: { message: "The request body is not valid JSON." } });
         return;
       }
 

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { Prisma } from "@prisma/client";
+import QRCode from "qrcode";
 import { prisma } from "../../db.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { param } from "../../lib/event-access.js";
@@ -115,6 +116,9 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
       if (fresh.regClosesAt && now > fresh.regClosesAt) {
         throw badRequest("Registration has closed");
       }
+      if (now > fresh.endsAt) {
+        throw badRequest("This event has already ended");
+      }
 
       const [eventCount, categoryCount, duplicate] = await Promise.all([
         tx.registration.count({ where: { eventId: fresh.id, status: "CONFIRMED" } }),
@@ -164,9 +168,26 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
     category: category.name,
     code: created.code,
     confirmationUrl,
+    // Served through the web origin so the image is a normal https URL; most
+    // mail clients refuse to load data: URIs.
+    qrUrl: `${env.WEB_URL}/api/public/registrations/${created.code}/qr`,
   }).catch((error) => console.error("confirmation email failed:", error));
 
   res.status(201).json({ code: created.code, slug: event.slug });
+});
+
+publicRouter.get("/registrations/:code/qr", async (req, res) => {
+  const registration = await prisma.registration.findUnique({
+    where: { code: param(req, "code").toUpperCase() },
+    select: { code: true },
+  });
+  if (!registration) throw notFound("Registration not found");
+
+  const png = await QRCode.toBuffer(registration.code, { margin: 1, width: 320 });
+  res
+    .type("png")
+    .set("Cache-Control", "public, max-age=31536000, immutable")
+    .send(png);
 });
 
 publicRouter.get("/registrations/:code", async (req, res) => {

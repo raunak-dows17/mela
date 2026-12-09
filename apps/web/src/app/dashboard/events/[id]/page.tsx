@@ -4,8 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Ban,
   Check,
-  CheckCircle2,
   Copy,
   ExternalLink,
   Pencil,
@@ -31,6 +31,7 @@ export default function EventOverviewPage() {
 
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [maxRegistrations, setMaxRegistrations] = useState(
     event.maxRegistrations ? String(event.maxRegistrations) : "",
@@ -93,6 +94,20 @@ export default function EventOverviewPage() {
     }
   };
 
+  const cancelEvent = async () => {
+    setBusy("cancel");
+    try {
+      await api.post(`/events/${event.id}/cancel`);
+      await refresh();
+      setCancelling(false);
+      toast.success("Event cancelled");
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Could not cancel the event");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const steps = [
     {
       done: Boolean(event.bannerUrl) && event.description.length > 20,
@@ -120,7 +135,7 @@ export default function EventOverviewPage() {
       title: "Publish",
       description: "Make the page live and share the link.",
       href: "#publish",
-      action: "Publish now",
+      action: event.status === "CANCELLED" ? "Review" : "Publish now",
     },
   ];
 
@@ -157,7 +172,11 @@ export default function EventOverviewPage() {
                       clickEvent.preventDefault();
                       setEditing(true);
                     }
-                    if (step.href === "#publish" && event.status !== "PUBLISHED") {
+                    if (
+                      step.href === "#publish" &&
+                      event.status !== "PUBLISHED" &&
+                      event.status !== "CANCELLED"
+                    ) {
                       clickEvent.preventDefault();
                       void run("publish", `/events/${event.id}/publish`, "Event published");
                     }
@@ -282,7 +301,11 @@ export default function EventOverviewPage() {
               </button>
             </div>
 
-            {event.status === "PUBLISHED" ? (
+            {event.status === "CANCELLED" ? (
+              <p className="rounded-md border border-line bg-cream px-3 py-3 text-xs text-muted">
+                This event is cancelled. The public page is offline and it cannot be published again.
+              </p>
+            ) : event.status === "PUBLISHED" ? (
               <>
                 <Link href={`/event/${event.slug}`} target="_blank" className="block">
                   <Button variant="secondary" className="w-full">
@@ -312,6 +335,7 @@ export default function EventOverviewPage() {
             <Button
               variant={event.registrationClosed ? "secondary" : "ghost"}
               className="w-full"
+              disabled={event.status === "CANCELLED"}
               loading={busy === "close"}
               onClick={() =>
                 run(
@@ -347,7 +371,12 @@ export default function EventOverviewPage() {
             </div>
           </dl>
 
-          <Button variant="secondary" className="mt-4 w-full" onClick={() => setEditing(true)}>
+          <Button
+            variant="secondary"
+            className="mt-4 w-full"
+            disabled={event.status === "CANCELLED"}
+            onClick={() => setEditing(true)}
+          >
             <Pencil className="h-4 w-4" />
             Edit details
           </Button>
@@ -356,13 +385,25 @@ export default function EventOverviewPage() {
         <Card className="p-5">
           <h2 className="text-base font-medium">Danger zone</h2>
           <p className="mt-1 text-xs text-muted">
-            {event.status === "PUBLISHED"
-              ? "Unpublish the event before deleting it."
-              : "Deleting removes the event, its page and every registration."}
+            {event.status === "CANCELLED"
+              ? "This event is cancelled. Registrations already collected stay available to export."
+              : event.status === "PUBLISHED"
+                ? "Cancel takes the public page offline. Unpublish first if you only want to hide it."
+                : "Deleting removes the event, its page and every registration."}
           </p>
+          {event.status === "CANCELLED" ? null : (
+            <Button
+              variant="secondary"
+              className="mt-4 w-full"
+              onClick={() => setCancelling(true)}
+            >
+              <Ban className="h-4 w-4" />
+              Cancel event
+            </Button>
+          )}
           <Button
             variant="danger"
-            className="mt-4 w-full"
+            className="mt-2 w-full"
             disabled={event.status === "PUBLISHED"}
             onClick={() => setDeleting(true)}
           >
@@ -383,6 +424,28 @@ export default function EventOverviewPage() {
             await refresh();
           }}
         />
+      </Dialog>
+
+      <Dialog
+        open={cancelling}
+        onClose={() => setCancelling(false)}
+        title="Cancel this event?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setCancelling(false)}>
+              Keep event
+            </Button>
+            <Button variant="danger" loading={busy === "cancel"} onClick={cancelEvent}>
+              Cancel event
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">
+          <strong>{event.name}</strong> will go offline, registrations will stop, and it cannot be
+          published again. The {counts.registrations} registrations you already have stay available
+          to export. This cannot be undone.
+        </p>
       </Dialog>
 
       <Dialog

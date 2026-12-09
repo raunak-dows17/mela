@@ -22,7 +22,11 @@ function baseSchema(field: FieldInput): z.ZodTypeAny {
         .trim()
         .regex(/^[0-9+\-\s()]{7,20}$/, "Enter a valid phone number");
     case "NUMBER":
-      return z.coerce.number({ message: "Enter a number" });
+      // An empty input must not be coerced to 0 by Number("").
+      return z.preprocess(
+        (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+        z.coerce.number({ message: "Enter a number" }),
+      );
     case "DATE":
       return z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a valid date");
     case "SELECT":
@@ -41,6 +45,12 @@ function baseSchema(field: FieldInput): z.ZodTypeAny {
   }
 }
 
+function emptyToUndefined(value: unknown) {
+  if (value === "" || value === null) return undefined;
+  if (Array.isArray(value) && value.length === 0) return undefined;
+  return value;
+}
+
 /**
  * Builds the validation schema for an event's custom fields. Used by the public
  * form in the browser and again by the API before saving a registration.
@@ -52,7 +62,7 @@ export function buildAnswersSchema(fields: FieldInput[]) {
     const schema = baseSchema(field);
     shape[field.key] = field.isRequired
       ? schema
-      : schema.optional().or(z.literal("")).or(z.array(z.string()).max(0)).transform((v) => (v === "" ? undefined : v));
+      : z.preprocess(emptyToUndefined, schema.optional());
   }
 
   return z.object(shape);

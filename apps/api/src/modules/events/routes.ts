@@ -165,6 +165,16 @@ eventsRouter.patch("/:id", validate({ body: eventUpdateSchema }), async (req, re
   const event = await getOwnedEvent(orgId, param(req, "id"));
   const input = req.body as Partial<EventCreateInput>;
 
+  if (event.status === "CANCELLED") {
+    throw badRequest("This event was cancelled and can no longer be edited");
+  }
+
+  // The payload may only contain one of the two dates, so compare the dates the
+  // event will actually have rather than the ones in the request.
+  const startsAt = input.startsAt ?? event.startsAt;
+  const endsAt = input.endsAt ?? event.endsAt;
+  if (endsAt <= startsAt) throw badRequest("End time must be after start time");
+
   let slug = event.slug;
   if (input.name && input.name !== event.name && event.status !== "PUBLISHED") {
     slug = await uniqueSlug(input.name);
@@ -225,8 +235,26 @@ eventsRouter.post("/:id/publish", async (req, res) => {
   res.json({ event: updated });
 });
 
+eventsRouter.post("/:id/cancel", async (req, res) => {
+  const event = await getOwnedEvent(requireOrg(req).id, param(req, "id"));
+
+  if (event.status === "CANCELLED") {
+    res.json({ event });
+    return;
+  }
+
+  const updated = await prisma.event.update({
+    where: { id: event.id },
+    data: { status: "CANCELLED", registrationClosed: true },
+  });
+
+  res.json({ event: updated });
+});
+
 eventsRouter.post("/:id/unpublish", async (req, res) => {
   const event = await getOwnedEvent(requireOrg(req).id, param(req, "id"));
+  if (event.status === "CANCELLED") throw badRequest("A cancelled event cannot be republished");
+
   const updated = await prisma.event.update({
     where: { id: event.id },
     data: { status: "UNPUBLISHED" },
@@ -304,6 +332,23 @@ eventsRouter.patch("/:id/limits", validate({ body: eventLimitsSchema }), async (
 
   if (input.regOpensAt && input.regClosesAt && input.regClosesAt <= input.regOpensAt) {
     throw badRequest("Registration close date must be after the open date");
+  }
+
+  const regOpensAt = input.regOpensAt === undefined ? event.regOpensAt : input.regOpensAt;
+  const regClosesAt = input.regClosesAt === undefined ? event.regClosesAt : input.regClosesAt;
+  if (regOpensAt && regClosesAt && regClosesAt <= regOpensAt) {
+    throw badRequest("Registration close date must be after the open date");
+  }
+
+  if (input.maxRegistrations !== undefined && input.maxRegistrations !== null) {
+    const confirmed = await prisma.registration.count({
+      where: { eventId: event.id, status: "CONFIRMED" },
+    });
+    if (confirmed > input.maxRegistrations) {
+      throw badRequest(
+        `${confirmed} people are already registered, so the limit cannot be lower than that`,
+      );
+    }
   }
 
   const updated = await prisma.event.update({

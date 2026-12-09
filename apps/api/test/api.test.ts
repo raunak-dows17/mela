@@ -211,6 +211,58 @@ describe("publish and registration", () => {
   });
 });
 
+describe("event limits and cancellation", () => {
+  it("rejects a date change that would put the end before the start", async () => {
+    await owner.patch(`/api/events/${eventId}`).send({ startsAt: "2030-01-01T10:00:00.000Z" }).expect(400);
+  });
+
+  it("refuses to set a limit below the people already registered", async () => {
+    const list = await owner.get(`/api/events/${eventId}/registrations`);
+    const confirmed = list.body.total as number;
+    expect(confirmed).toBeGreaterThan(0);
+
+    const response = await owner
+      .patch(`/api/events/${eventId}/limits`)
+      .send({ maxRegistrations: confirmed - 1 });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toContain(String(confirmed));
+  });
+
+  it("answers broken JSON with 400 instead of 500", async () => {
+    const response = await owner
+      .post("/api/events")
+      .set("content-type", "application/json")
+      .send('{"name": ');
+    expect(response.status).toBe(400);
+  });
+
+  it("serves the ticket QR as a png", async () => {
+    const list = await owner.get(`/api/events/${eventId}/registrations`);
+    const code = list.body.registrations[0].code as string;
+
+    const response = await request(app).get(`/api/public/registrations/${code}/qr`);
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("image/png");
+    expect(Number(response.headers["content-length"])).toBeGreaterThan(500);
+  });
+
+  it("cancels an event, takes it offline and blocks publishing and edits", async () => {
+    const cancelled = await owner.post(`/api/events/${eventId}/cancel`);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.event.status).toBe("CANCELLED");
+
+    const publicPage = await request(app).get(`/api/public/events/${eventSlug}`);
+    expect(publicPage.status).toBe(404);
+
+    await owner.post(`/api/events/${eventId}/publish`).expect(400);
+    await owner.patch(`/api/events/${eventId}`).send({ name: "Renamed anyway" }).expect(400);
+
+    // Cancelling twice is harmless, so a double click in the dashboard is safe.
+    await owner.post(`/api/events/${eventId}/cancel`).expect(200);
+  });
+});
+
 afterAll(async () => {
   await prisma.organization.deleteMany({ where: { email: { in: [email, otherEmail] } } });
   await prisma.$disconnect();

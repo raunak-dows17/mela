@@ -27,7 +27,7 @@ export async function getRegistrationCounts(eventId: string): Promise<Counts> {
 
 type EventWindow = Pick<
   Event,
-  "status" | "registrationClosed" | "regOpensAt" | "regClosesAt" | "maxRegistrations"
+  "status" | "registrationClosed" | "regOpensAt" | "regClosesAt" | "maxRegistrations" | "endsAt"
 >;
 
 export function registrationState(
@@ -40,6 +40,9 @@ export function registrationState(
   if (event.status !== "PUBLISHED" || event.registrationClosed) return "CLOSED";
   if (event.regOpensAt && now < event.regOpensAt) return "NOT_STARTED";
   if (event.regClosesAt && now > event.regClosesAt) return "CLOSED";
+  // A finished event should not keep taking registrations just because no
+  // explicit registration window was set.
+  if (now > event.endsAt) return "CLOSED";
 
   if (event.maxRegistrations && counts.total >= event.maxRegistrations) return "SOLD_OUT";
 
