@@ -47,6 +47,8 @@ function baseSchema(field: FieldInput): z.ZodTypeAny {
 
 function emptyToUndefined(value: unknown) {
   if (value === "" || value === null) return undefined;
+  // react-hook-form's valueAsNumber turns an empty number input into NaN.
+  if (typeof value === "number" && Number.isNaN(value)) return undefined;
   if (Array.isArray(value) && value.length === 0) return undefined;
   return value;
 }

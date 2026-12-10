@@ -156,7 +156,7 @@ Decisions worth knowing:
 | 9. Event management | Done | Per-event stats, participant table, search, category and date filters, pagination, detail view, CSV export, cancel event |
 | 11. UI/UX | Done | Responsive down to 360px, loading skeletons, empty states, inline validation, toasts |
 
-**Bonus:** QR ticket, second template, 17 integration tests.
+**Bonus:** QR ticket, second template, 19 tests.
 
 Not built: admin panel, drag-and-drop reordering (up/down buttons instead), file-upload field type, multiple event images, promotional video, registrations-over-time chart, waitlist, check-in.
 
@@ -188,7 +188,7 @@ The lock serialises only registrations for that one event. Within the transactio
 npm test          # uses a separate mela_test database, reset before each run
 ```
 
-Seventeen integration tests cover signup (no password hash in responses), identical login errors, cross-organisation 404s, section/form publishing, option validation, duplicate email, the seat race, participant search and CSV output, unpublished pages disappearing, date and limit validation, malformed JSON, the QR image, and cancelling an event.
+Nineteen tests cover signup (no password hash in responses), identical login errors, cross-organisation 404s, section/form publishing, option validation, duplicate email, the seat race, participant search and CSV output, unpublished pages disappearing, date and limit validation, malformed JSON, the QR image, cancelling an event, and the shared answer-schema edge cases.
 
 The suite expects Postgres on `localhost:5433` (same Docker service) and creates `mela_test` automatically. Override with `TEST_DATABASE_URL`.
 
@@ -261,6 +261,11 @@ Cross-org URL tampering returns 404 · draft, unpublished and cancelled events r
 - Participant date filters use UTC day boundaries, so a registration made at 04:00 IST is grouped with the previous UTC day.
 - Sessions are fixed at seven days and not rotated on login; logging in again on a second device leaves the first session alive.
 - The registration window uses fixed dates only; there is no "close when full" toggle because running out of seats already closes registration.
+- Confirmation email is fire-and-forget with no retry: a Resend failure is logged but the registration still succeeds. An outbox worker is the next step.
+- Until a sending domain is verified in Resend, the test sender (`onboarding@resend.dev`) only delivers to the Resend account owner's address. Set `MAIL_FROM` to a verified domain before claiming general email delivery.
+- `npm audit` reports four high-severity advisories inside the Prisma CLI's build-time dependencies (`@prisma/config` → `deepmerge-ts`, `effect`). They are not in the bundled runtime (`apps/api/dist/index.js`), and the offered fix downgrades Prisma, so the CLI stays on 6.19.3.
+- Rate limits are held in memory, so they apply per instance. A second API replica would weaken them until a shared store (Redis) is added.
+- The health endpoint does not query the database, so a database outage surfaces as 500s rather than a failing health check.
 
 ## How this was built
 

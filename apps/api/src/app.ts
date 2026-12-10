@@ -66,6 +66,12 @@ export function createApp() {
         return;
       }
 
+      // body-parser signals a payload over the 1 MB json limit with this type.
+      if (typeof err === "object" && err !== null && (err as { type?: string }).type === "entity.too.large") {
+        res.status(413).json({ error: { message: "That request is too large." } });
+        return;
+      }
+
       console.error(err);
       res.status(500).json({
         error: { message: isProd ? "Something went wrong." : String(err) },

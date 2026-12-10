@@ -11,6 +11,8 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
       return;
     }
 
+    // Private JSON must not sit in a shared browser cache.
+    _res.setHeader("Cache-Control", "no-store");
     req.organization = session.organization;
     next();
   } catch (error) {

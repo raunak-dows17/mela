@@ -26,6 +26,10 @@ const signupLimiter = rateLimit({
   message: { error: { message: "Too many attempts. Please wait a minute." } },
 });
 
+// A real bcrypt hash of a throwaway value. Unknown emails still pay for one
+// comparison, so response time does not reveal whether an account exists.
+const DUMMY_HASH = "$2b$12$yR9z20.lzUz62xMVvTh29.GL4GMssNv0KB02wk7DWyNNWkjvUhz/2";
+
 authRouter.post("/signup", signupLimiter, validate({ body: signupSchema }), async (req, res) => {
   const input = req.body as SignupInput;
 
@@ -51,9 +55,10 @@ authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), async (
   const input = req.body as LoginInput;
 
   const org = await prisma.organization.findUnique({ where: { email: input.email } });
-  // Same message for unknown email and wrong password.
-  if (!org || !(await verifyPassword(input.password, org.passwordHash))) {
-    throw unauthorized("Invalid email or password");
+  // Same message and roughly the same work for unknown email and wrong password.
+  const passwordMatches = await verifyPassword(input.password, org?.passwordHash ?? DUMMY_HASH);
+  if (!org || !passwordMatches) {
+    throw unauthorized("Email or password is incorrect.");
   }
   if (!org.isActive) throw unauthorized("This account has been deactivated");
 

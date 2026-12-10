@@ -91,6 +91,12 @@ export function publicEvent(event: Event) {
     accentColor: event.accentColor,
     fontFamily: event.fontFamily,
     status: event.status,
+    // The public page needs these to explain *why* registration is closed.
+    regOpensAt: event.regOpensAt,
+    regClosesAt: event.regClosesAt,
+    maxRegistrations: event.maxRegistrations,
+    registrationClosed: event.registrationClosed,
+    publishedAt: event.publishedAt,
   };
 }
 

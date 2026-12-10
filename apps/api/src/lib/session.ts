@@ -11,6 +11,12 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 export async function startSession(organizationId: string, req: Request, res: Response) {
   const token = randomBytes(32).toString("base64url");
 
+  // Cheap housekeeping: drop this organisation's expired sessions so the table
+  // does not grow forever on a long-lived deployment.
+  await prisma.session
+    .deleteMany({ where: { organizationId, expiresAt: { lt: new Date() } } })
+    .catch(() => undefined);
+
   await prisma.session.create({
     data: {
       tokenHash: hashToken(token),

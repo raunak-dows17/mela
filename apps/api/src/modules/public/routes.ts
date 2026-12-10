@@ -100,9 +100,8 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
   });
   if (!category) throw badRequest("Choose a valid ticket category");
 
-  let created;
-  try {
-    created = await prisma.$transaction(async (tx) => {
+  const booking = await prisma
+    .$transaction(async (tx) => {
       // Serialise registrations for this event so two people cannot take the last seat.
       await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${event.id} FOR UPDATE`;
       const fresh = await tx.event.findUniqueOrThrow({ where: { id: event.id } });
@@ -120,10 +119,17 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
         throw badRequest("This event has already ended");
       }
 
+      // Read the category again under the lock: its capacity or name may have
+      // changed since the request started.
+      const ownedCategory = await tx.ticketCategory.findFirst({
+        where: { id: category.id, eventId: fresh.id },
+      });
+      if (!ownedCategory) throw badRequest("Choose a valid ticket category");
+
       const [eventCount, categoryCount, duplicate] = await Promise.all([
         tx.registration.count({ where: { eventId: fresh.id, status: "CONFIRMED" } }),
         tx.registration.count({
-          where: { ticketCategoryId: category.id, status: "CONFIRMED" },
+          where: { ticketCategoryId: ownedCategory.id, status: "CONFIRMED" },
         }),
         tx.registration.findFirst({
           where: { eventId: fresh.id, email: input.email, status: "CONFIRMED" },
@@ -135,14 +141,14 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
       if (fresh.maxRegistrations && eventCount >= fresh.maxRegistrations) {
         throw conflict("This event is full");
       }
-      if (categoryCount >= category.capacity) {
+      if (categoryCount >= ownedCategory.capacity) {
         throw conflict("This ticket category is sold out");
       }
 
-      return tx.registration.create({
+      const registration = await tx.registration.create({
         data: {
           eventId: fresh.id,
-          ticketCategoryId: category.id,
+          ticketCategoryId: ownedCategory.id,
           code: registrationCode(),
           name: input.name,
           email: input.email,
@@ -150,13 +156,17 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
           answers: answers as Prisma.InputJsonValue,
         },
       });
+
+      return { created: registration, bookedCategory: ownedCategory };
+    })
+    .catch((error) => {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw conflict("This email is already registered for this event");
+      }
+      throw error;
     });
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      throw conflict("This email is already registered for this event");
-    }
-    throw error;
-  }
+
+  const { created, bookedCategory } = booking;
 
   const confirmationUrl = `${env.WEB_URL}/event/${event.slug}/registered/${created.code}`;
   void sendConfirmationEmail({
@@ -165,7 +175,7 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
     eventName: event.name,
     eventDate: emailDate(event.startsAt),
     venue: event.venue ?? "Online",
-    category: category.name,
+    category: bookedCategory.name,
     code: created.code,
     confirmationUrl,
     // Served through the web origin so the image is a normal https URL; most
@@ -174,6 +184,13 @@ publicRouter.post("/events/:slug/register", registerLimiter, async (req, res) =>
   }).catch((error) => console.error("confirmation email failed:", error));
 
   res.status(201).json({ code: created.code, slug: event.slug });
+});
+
+// Pass pages and QR images are opened from confirmation emails, so they must be
+// embeddable from another origin. Helmet's default CORP header would block that.
+publicRouter.use("/registrations", (_req, res, next) => {
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  next();
 });
 
 publicRouter.get("/registrations/:code/qr", async (req, res) => {

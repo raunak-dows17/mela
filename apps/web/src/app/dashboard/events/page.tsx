@@ -16,19 +16,22 @@ export default function EventsPage() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
 
   useEffect(() => {
     setEvents(null);
     api
       .get<{ events: EventSummary[]; total: number }>(
-        `/events?${new URLSearchParams({ q: query, status })}`,
+        `/events?${new URLSearchParams({ q: query, status, page: String(page) })}`,
       )
       .then((response) => {
         setEvents(response.events);
         setTotal(response.total);
       })
       .catch(() => toast.error("Could not load events"));
-  }, [query, status, toast]);
+  }, [query, status, page, toast]);
 
   return (
     <div className="space-y-6">
@@ -52,6 +55,7 @@ export default function EventsPage() {
           className="flex flex-1 gap-2"
           onSubmit={(event) => {
             event.preventDefault();
+            setPage(1);
             setQuery(search.trim());
           }}
         >
@@ -66,7 +70,14 @@ export default function EventsPage() {
           </Button>
         </form>
 
-        <Select value={status} onChange={(event) => setStatus(event.target.value)} className="sm:w-48">
+        <Select
+          value={status}
+          onChange={(event) => {
+            setPage(1);
+            setStatus(event.target.value);
+          }}
+          className="sm:w-48"
+        >
           <option value="">All statuses</option>
           <option value="DRAFT">Draft</option>
           <option value="PUBLISHED">Published</option>
@@ -171,6 +182,32 @@ export default function EventsPage() {
           })}
         </div>
       )}
+
+      {events && total > pageSize ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-muted">
+            Page {page} of {pages} · {total} events
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page >= pages}
+              onClick={() => setPage((value) => Math.min(pages, value + 1))}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

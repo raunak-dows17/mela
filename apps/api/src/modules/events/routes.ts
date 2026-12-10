@@ -20,6 +20,7 @@ import {
   type SectionType,
 } from "@mela/shared";
 import { getRegistrationCounts, withSeats } from "./service.js";
+import { escapeLike } from "../../lib/search.js";
 import { sectionsRouter } from "../sections/routes.js";
 import { formFieldsRouter } from "../form-fields/routes.js";
 import { ticketsRouter } from "../tickets/routes.js";
@@ -53,7 +54,7 @@ eventsRouter.get("/", async (req, res) => {
   const where: Prisma.EventWhereInput = {
     organizationId: orgId,
     ...(status ? { status } : {}),
-    ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
+    ...(q ? { name: { contains: escapeLike(q), mode: "insensitive" } } : {}),
   };
 
   const [items, total] = await Promise.all([
@@ -340,24 +341,30 @@ eventsRouter.patch("/:id/limits", validate({ body: eventLimitsSchema }), async (
     throw badRequest("Registration close date must be after the open date");
   }
 
-  if (input.maxRegistrations !== undefined && input.maxRegistrations !== null) {
-    const confirmed = await prisma.registration.count({
-      where: { eventId: event.id, status: "CONFIRMED" },
-    });
-    if (confirmed > input.maxRegistrations) {
-      throw badRequest(
-        `${confirmed} people are already registered, so the limit cannot be lower than that`,
-      );
-    }
-  }
+  const updated = await prisma.$transaction(async (tx) => {
+    // The registration flow locks this row before counting seats. Taking the
+    // same lock here keeps a limit change from racing a last-seat registration.
+    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${event.id} FOR UPDATE`;
 
-  const updated = await prisma.event.update({
-    where: { id: event.id },
-    data: {
-      maxRegistrations: input.maxRegistrations === undefined ? undefined : input.maxRegistrations,
-      regOpensAt: input.regOpensAt === undefined ? undefined : input.regOpensAt,
-      regClosesAt: input.regClosesAt === undefined ? undefined : input.regClosesAt,
-    },
+    if (input.maxRegistrations !== undefined && input.maxRegistrations !== null) {
+      const confirmed = await tx.registration.count({
+        where: { eventId: event.id, status: "CONFIRMED" },
+      });
+      if (confirmed > input.maxRegistrations) {
+        throw badRequest(
+          `${confirmed} people are already registered, so the limit cannot be lower than that`,
+        );
+      }
+    }
+
+    return tx.event.update({
+      where: { id: event.id },
+      data: {
+        maxRegistrations: input.maxRegistrations === undefined ? undefined : input.maxRegistrations,
+        regOpensAt: input.regOpensAt === undefined ? undefined : input.regOpensAt,
+        regClosesAt: input.regClosesAt === undefined ? undefined : input.regClosesAt,
+      },
+    });
   });
 
   res.json({ event: updated });

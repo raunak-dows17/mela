@@ -38,6 +38,8 @@ describe("auth and organization isolation", () => {
     const me = await owner.get("/api/auth/me");
     expect(me.status).toBe(200);
     expect(me.body.organization.email).toBe(email);
+    // Private JSON should never be reused from a shared browser cache.
+    expect(me.headers["cache-control"]).toBe("no-store");
   });
 
   it("rejects a wrong password with the same message as an unknown email", async () => {
@@ -229,6 +231,19 @@ describe("event limits and cancellation", () => {
     expect(response.body.error.message).toContain(String(confirmed));
   });
 
+  it("refuses to lower a ticket capacity below the people holding it", async () => {
+    const tickets = await owner.get(`/api/events/${eventId}/tickets`);
+    const sold = tickets.body.tickets.find((ticket: { registered: number }) => ticket.registered > 0);
+    expect(sold).toBeTruthy();
+
+    const response = await owner
+      .patch(`/api/events/${eventId}/tickets/${sold.id}`)
+      .send({ name: sold.name, description: sold.description ?? "", capacity: sold.registered - 1 });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toContain("cannot go lower");
+  });
+
   it("answers broken JSON with 400 instead of 500", async () => {
     const response = await owner
       .post("/api/events")
@@ -244,6 +259,8 @@ describe("event limits and cancellation", () => {
     const response = await request(app).get(`/api/public/registrations/${code}/qr`);
     expect(response.status).toBe(200);
     expect(response.headers["content-type"]).toContain("image/png");
+    // Confirmation emails load the QR from the mail client's origin.
+    expect(response.headers["cross-origin-resource-policy"]).toBe("cross-origin");
     expect(Number(response.headers["content-length"])).toBeGreaterThan(500);
   });
 

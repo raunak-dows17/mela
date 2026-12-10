@@ -4,9 +4,10 @@ import { prisma } from "../../db.js";
 import { badRequest } from "../../lib/errors.js";
 import { eventIdParam, getOwnedEvent } from "../../lib/event-access.js";
 import { requireOrg, validate } from "../../middleware/require-auth.js";
-import { csvRow } from "../../lib/csv.js";
+import { csvRow, writeChunk } from "../../lib/csv.js";
 import { registrationQuerySchema } from "@mela/shared";
 import type { RegistrationQuery } from "../../lib/query-types.js";
+import { escapeLike } from "../../lib/search.js";
 
 export const participantsRouter = Router({ mergeParams: true });
 
@@ -38,9 +39,9 @@ function buildWhere(eventId: string, query: RegistrationQuery): Prisma.Registrat
     ...(query.q
       ? {
           OR: [
-            { name: { contains: query.q, mode: "insensitive" } },
-            { email: { contains: query.q, mode: "insensitive" } },
-            { phone: { contains: query.q, mode: "insensitive" } },
+            { name: { contains: escapeLike(query.q), mode: "insensitive" } },
+            { email: { contains: escapeLike(query.q), mode: "insensitive" } },
+            { phone: { contains: escapeLike(query.q), mode: "insensitive" } },
           ],
         }
       : {}),
@@ -90,7 +91,8 @@ participantsRouter.get(
       `attachment; filename="${event.slug}-participants.csv"`,
     );
     res.write("\uFEFF");
-    res.write(
+    await writeChunk(
+      res,
       csvRow([
         "Registration ID",
         "Name",
@@ -106,7 +108,7 @@ participantsRouter.get(
     const batchSize = 500;
     let cursor: string | undefined;
 
-    while (true) {
+    while (!res.destroyed) {
       const batch = await prisma.registration.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -117,21 +119,22 @@ participantsRouter.get(
 
       if (batch.length === 0) break;
 
+      let chunk = "";
       for (const registration of batch) {
         const answers = (registration.answers ?? {}) as Record<string, unknown>;
-        res.write(
-          csvRow([
-            registration.code,
-            registration.name,
-            registration.email,
-            registration.phone,
-            registration.ticketCategory.name,
-            registration.status,
-            registration.createdAt.toISOString(),
-            ...fields.map((field) => answers[field.key]),
-          ]),
-        );
+        chunk += csvRow([
+          registration.code,
+          registration.name,
+          registration.email,
+          registration.phone,
+          registration.ticketCategory.name,
+          registration.status,
+          registration.createdAt.toISOString(),
+          ...fields.map((field) => answers[field.key]),
+        ]);
       }
+
+      await writeChunk(res, chunk);
 
       cursor = batch[batch.length - 1].id;
       if (batch.length < batchSize) break;

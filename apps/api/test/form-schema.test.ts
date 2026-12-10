@@ -22,4 +22,9 @@ describe("buildAnswersSchema", () => {
     const schema = buildAnswersSchema([{ key: "age", type: "NUMBER" as const, isRequired: true }]);
     expect(schema.safeParse({ age: "" }).success).toBe(false);
   });
+
+  it("treats the NaN produced by an empty number input as blank", () => {
+    const parsed = buildAnswersSchema(fields).parse({ year: Number.NaN });
+    expect(parsed).toEqual({});
+  });
 });
