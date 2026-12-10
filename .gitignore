@@ -16,3 +16,6 @@ apps/web/AGENTS.md
 
 apps/api/uploads/
 prisma-debug.log
+
+# Railway CLI authoring/state for this machine
+.railway/

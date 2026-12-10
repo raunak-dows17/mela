@@ -2,7 +2,7 @@
 
 Organisations sign up, create an event, build a public landing page without touching code, collect registrations with a custom form, and manage participants from a dashboard.
 
-Built for the Addon Shareware hiring assignment. **Live demo:** _the Railway URL goes here after the final deploy — demo account below._
+Built for the Addon Shareware hiring assignment. **Live demo:** [web-production-1d48fd97.up.railway.app](https://web-production-1d48fd97.up.railway.app) — demo account below.
 
 ```
 Email:    demo@mela.test
@@ -202,8 +202,8 @@ One project with three services: `Postgres`, `api` and `web`. Both app services 
 
 | Setting | Value |
 | --- | --- |
-| Build command | `npm ci --include=dev && npx prisma generate --schema apps/api/prisma/schema.prisma && npm run build -w @mela/api` |
-| Start command | `npx prisma migrate deploy --schema apps/api/prisma/schema.prisma && node apps/api/dist/index.js` |
+| Build command | `npm ci --include=dev --no-audit --no-fund && npm run db:generate -w @mela/api && npm run build -w @mela/api` |
+| Start command | `npm run db:deploy -w @mela/api && node apps/api/dist/index.js` |
 | Health check | `/api/health` |
 | Watch paths | `apps/api/**`, `packages/shared/**` |
 
@@ -222,7 +222,7 @@ $env:DATABASE_URL="<public Postgres URL from Railway>"
 npm run db:seed
 ```
 
-`prisma migrate deploy` runs on every API start, so schema changes ship with the deploy. `CLOUDINARY_*` and `RESEND_API_KEY` are not optional in production: uploads have no writable disk to fall back to, and without a Resend key confirmations only go to the API log.
+The Prisma CLI is a production dependency because `migrate deploy` runs on every API start, so schema changes ship with the deploy. Workspace scripts (`npm run db:deploy -w @mela/api`) are used instead of bare `npx prisma` so npm resolves the workspace's binary. `CLOUDINARY_*` and `RESEND_API_KEY` are not optional in production: uploads have no writable disk to fall back to, and without a Resend key confirmations only go to the API log.
 
 ### Pre-submit checklist
 
@@ -263,7 +263,7 @@ Cross-org URL tampering returns 404 · draft, unpublished and cancelled events r
 - The registration window uses fixed dates only; there is no "close when full" toggle because running out of seats already closes registration.
 - Confirmation email is fire-and-forget with no retry: a Resend failure is logged but the registration still succeeds. An outbox worker is the next step.
 - Until a sending domain is verified in Resend, the test sender (`onboarding@resend.dev`) only delivers to the Resend account owner's address. Set `MAIL_FROM` to a verified domain before claiming general email delivery.
-- `npm audit` reports four high-severity advisories inside the Prisma CLI's build-time dependencies (`@prisma/config` → `deepmerge-ts`, `effect`). They are not in the bundled runtime (`apps/api/dist/index.js`), and the offered fix downgrades Prisma, so the CLI stays on 6.19.3.
+- `npm audit` reports four high-severity advisories inside the Prisma CLI's own dependencies (`@prisma/config` → `deepmerge-ts`, `effect`). The CLI is installed in production because `migrate deploy` runs on start, but those packages are not in the server bundle (`apps/api/dist/index.js`), and the offered fix downgrades Prisma, so it stays on 6.19.3.
 - Rate limits are held in memory, so they apply per instance. A second API replica would weaken them until a shared store (Redis) is added.
 - The health endpoint does not query the database, so a database outage surfaces as 500s rather than a failing health check.
 
