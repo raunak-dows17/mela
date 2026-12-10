@@ -1,57 +1,100 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ImagePlus, Loader2, X } from "lucide-react";
-import { api } from "@/lib/api";
-import { Input } from "@/components/ui";
-import { useToast } from "@/components/toast";
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus, RefreshCw, Trash2 } from "lucide-react";
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
 export function ImageUpload({
   label,
   value,
-  onChange,
+  file,
+  onSelect,
+  onRemove,
   hint,
   className = "",
 }: {
   label: string;
+  /** Image already saved on the server, if any. */
   value: string;
-  onChange: (url: string) => void;
+  /** Image the user picked but has not saved yet. */
+  file: File | null;
+  onSelect: (file: File) => void;
+  onRemove: () => void;
   hint?: string;
   className?: string;
 }) {
-  const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const [preview, setPreview] = useState("");
+  const [error, setError] = useState("");
 
-  const handleFile = async (file: File | undefined) => {
-    if (!file) return;
-    setUploading(true);
-    try {
-      const { url } = await api.upload(file);
-      onChange(url);
-    } catch {
-      toast.error("Could not upload that image. Try a smaller file or paste a URL.");
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
+  useEffect(() => {
+    if (!file) {
+      setPreview("");
+      return;
     }
+
+    const objectUrl = URL.createObjectURL(file);
+    setPreview(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  const shown = preview || value;
+
+  const pick = (chosen: File | undefined) => {
+    setError("");
+    if (!chosen) return;
+    if (!ACCEPTED.includes(chosen.type)) {
+      setError("Choose a JPG, PNG or WebP image.");
+      return;
+    }
+    if (chosen.size > MAX_BYTES) {
+      setError("That image is over 5 MB. Try a smaller one.");
+      return;
+    }
+    onSelect(chosen);
+  };
+
+  const clear = () => {
+    setError("");
+    onRemove();
+    if (inputRef.current) inputRef.current.value = "";
   };
 
   return (
     <div className={`space-y-2 ${className}`}>
-      <span className="block text-sm font-medium">{label}</span>
-
-      {value ? (
-        <div className="relative overflow-hidden rounded-md border border-line">
-          <img src={value} alt="" className="h-36 w-full object-cover" />
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="block text-sm font-medium">{label}</span>
+        {shown ? (
           <button
             type="button"
-            onClick={() => onChange("")}
-            className="absolute right-2 top-2 rounded-full bg-ink/80 p-1 text-cream hover:bg-ink"
-            aria-label="Remove image"
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"
           >
-            <X className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3 w-3" />
+            Replace
           </button>
+        ) : null}
+      </div>
+
+      {shown ? (
+        <div className="relative overflow-hidden rounded-md border border-line bg-cream">
+          <img src={shown} alt="" className="h-36 w-full object-cover" />
+          <button
+            type="button"
+            onClick={clear}
+            className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-ink/80 px-2 py-1 text-xs text-cream hover:bg-ink"
+            aria-label={`Remove ${label.toLowerCase()}`}
+          >
+            <Trash2 className="h-3 w-3" />
+            Remove
+          </button>
+          {file ? (
+            <span className="absolute bottom-2 left-2 rounded-full bg-accent px-2 py-1 text-[11px] font-medium text-white">
+              Uploads when you save
+            </span>
+          ) : null}
         </div>
       ) : (
         <button
@@ -59,24 +102,20 @@ export function ImageUpload({
           onClick={() => inputRef.current?.click()}
           className="flex h-28 w-full flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line text-sm text-muted hover:border-ink/40 hover:text-ink"
         >
-          {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
-          {uploading ? "Uploading..." : "Upload image"}
+          <ImagePlus className="h-5 w-5" />
+          Choose an image
         </button>
       )}
 
       <input
         ref={inputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept={ACCEPTED.join(",")}
         className="hidden"
-        onChange={(event) => handleFile(event.target.files?.[0])}
+        onChange={(event) => pick(event.target.files?.[0])}
       />
 
-      <Input
-        placeholder="or paste an image URL"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {error ? <p className="text-xs text-danger">{error}</p> : null}
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
     </div>
   );

@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, LayoutDashboard, LogOut, Menu, Plus, X } from "lucide-react";
+import { CalendarDays, LayoutDashboard, LogOut, Menu, Plus, Settings, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { initials } from "@/lib/format";
 import type { Organization } from "@/lib/types";
 import { Button, Spinner, cn } from "@/components/ui";
 import { OrgProvider } from "@/components/org-context";
+import { OrgSettings } from "@/components/org-settings";
 
 const nav = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -20,6 +21,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const [org, setOrg] = useState<Organization | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -88,7 +90,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       <div className="mt-auto border-t border-line pt-4">
-        <div className="flex items-center gap-3 px-2">
+        <button
+          type="button"
+          onClick={() => {
+            setMenuOpen(false);
+            setSettingsOpen(true);
+          }}
+          className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-line/40"
+        >
           {org.logoUrl ? (
             <img
               src={org.logoUrl}
@@ -104,10 +113,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <p className="truncate text-sm font-medium">{org.name}</p>
             <p className="truncate text-xs text-muted">{org.email}</p>
           </div>
-        </div>
+          <Settings className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+          <span className="sr-only">Organisation settings</span>
+        </button>
         <button
           onClick={logout}
-          className="mt-3 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-line/40 hover:text-ink"
+          className="mt-2 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted hover:bg-line/40 hover:text-ink"
         >
           <LogOut className="h-4 w-4" />
           Sign out
@@ -162,6 +173,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <main className="px-4 py-6 sm:px-6 lg:ml-64 lg:px-10 lg:py-10">
           <div className="mx-auto w-full max-w-6xl">{children}</div>
         </main>
+
+        <OrgSettings
+          org={org}
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={(updated) => setOrg(updated)}
+        />
       </div>
     </OrgProvider>
   );

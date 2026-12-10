@@ -21,6 +21,7 @@ import {
 } from "@mela/shared";
 import { getRegistrationCounts, withSeats } from "./service.js";
 import { escapeLike } from "../../lib/search.js";
+import { deleteImage } from "../../lib/storage.js";
 import { sectionsRouter } from "../sections/routes.js";
 import { formFieldsRouter } from "../form-fields/routes.js";
 import { ticketsRouter } from "../tickets/routes.js";
@@ -181,6 +182,9 @@ eventsRouter.patch("/:id", validate({ body: eventUpdateSchema }), async (req, re
     slug = await uniqueSlug(input.name);
   }
 
+  const previousBanner = event.bannerUrl;
+  const previousLogo = event.logoUrl;
+
   const updated = await prisma.event.update({
     where: { id: event.id },
     data: {
@@ -193,6 +197,15 @@ eventsRouter.patch("/:id", validate({ body: eventUpdateSchema }), async (req, re
     },
   });
 
+  // Replacements and removals should not leave the old files behind on
+  // Cloudinary. Failed cleanups are logged, never surfaced to the user.
+  if (input.bannerUrl !== undefined && previousBanner !== updated.bannerUrl) {
+    void deleteImage(previousBanner, orgId).catch(() => undefined);
+  }
+  if (input.logoUrl !== undefined && previousLogo !== updated.logoUrl) {
+    void deleteImage(previousLogo, orgId).catch(() => undefined);
+  }
+
   res.json({ event: updated });
 });
 
@@ -204,7 +217,12 @@ eventsRouter.delete("/:id", async (req, res) => {
     throw badRequest("Unpublish the event before deleting it");
   }
 
+  const { bannerUrl, logoUrl } = event;
   await prisma.event.delete({ where: { id: event.id } });
+
+  void deleteImage(bannerUrl, orgId).catch(() => undefined);
+  void deleteImage(logoUrl, orgId).catch(() => undefined);
+
   res.json({ ok: true });
 });
 

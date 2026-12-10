@@ -264,6 +264,58 @@ describe("event limits and cancellation", () => {
     expect(Number(response.headers["content-length"])).toBeGreaterThan(500);
   });
 
+  it("deletes an image only for the organisation that uploaded it", async () => {
+    // 1x1 transparent PNG.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+
+    const upload = await owner
+      .post("/api/uploads")
+      .attach("file", png, { filename: "pixel.png", contentType: "image/png" });
+    expect(upload.status).toBe(201);
+
+    const url = upload.body.url as string;
+    const pathname = new URL(url).pathname;
+
+    const foreignDelete = await other.delete("/api/uploads").send({ url });
+    expect(foreignDelete.status).toBe(200);
+    await request(app).get(pathname).expect(200);
+
+    await owner.delete("/api/uploads").send({ url }).expect(200);
+    await request(app).get(pathname).expect(404);
+  });
+
+  it("removes the previous image after a banner is replaced", async () => {
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+
+    const upload = (name: string) =>
+      owner
+        .post("/api/uploads")
+        .attach("file", png, { filename: name, contentType: "image/png" });
+
+    const first = await upload("first.png");
+    const second = await upload("second.png");
+    const firstPath = new URL(first.body.url as string).pathname;
+
+    await owner.patch(`/api/events/${eventId}`).send({ bannerUrl: first.body.url }).expect(200);
+    await request(app).get(firstPath).expect(200);
+
+    await owner.patch(`/api/events/${eventId}`).send({ bannerUrl: second.body.url }).expect(200);
+
+    // Cleanup is intentionally fire-and-forget, so give it a moment.
+    let gone = false;
+    for (let attempt = 0; attempt < 20 && !gone; attempt += 1) {
+      gone = (await request(app).get(firstPath)).status === 404;
+      if (!gone) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(gone).toBe(true);
+  });
+
   it("cancels an event, takes it offline and blocks publishing and edits", async () => {
     const cancelled = await owner.post(`/api/events/${eventId}/cancel`);
     expect(cancelled.status).toBe(200);

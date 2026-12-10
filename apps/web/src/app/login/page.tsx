@@ -81,10 +81,6 @@ export default function LoginPage() {
           Create an organisation account
         </Link>
       </p>
-
-      <p className="mt-10 text-xs text-muted">
-        Demo account: demo@mela.test / Demo@1234
-      </p>
     </main>
   );
 }

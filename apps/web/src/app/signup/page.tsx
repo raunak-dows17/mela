@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -8,13 +8,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { signupSchema, type SignupInput } from "@mela/shared";
 import { api, ApiError } from "@/lib/api";
 import { Button, Field, Input, Textarea } from "@/components/ui";
+import { ImageUpload } from "@/components/image-upload";
+import { useToast } from "@/components/toast";
 
 export default function SignupPage() {
   const router = useRouter();
-  const fileInput = useRef<HTMLInputElement>(null);
+  const toast = useToast();
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [serverError, setServerError] = useState("");
-  const [uploadNote, setUploadNote] = useState("");
 
   const {
     register,
@@ -27,17 +28,22 @@ export default function SignupPage() {
 
   const onSubmit = async (values: SignupInput) => {
     setServerError("");
-    setUploadNote("");
 
     try {
       await api.post("/auth/signup", { ...values, logoUrl: "" });
 
       if (logoFile) {
+        let uploadedUrl = "";
         try {
           const { url } = await api.upload(logoFile);
+          uploadedUrl = url;
           await api.patch("/auth/org", { logoUrl: url });
         } catch {
-          setUploadNote("Account created, but the logo could not be uploaded. You can add it later.");
+          // Do not leave the image behind if the logo could not be attached.
+          if (uploadedUrl) {
+            void api.del("/uploads", { url: uploadedUrl }).catch(() => undefined);
+          }
+          toast.error("Account created, but the logo could not be saved. You can add it from the organisation settings.");
           router.replace("/dashboard");
           return;
         }
@@ -95,22 +101,18 @@ export default function SignupPage() {
           />
         </Field>
 
-        <div className="space-y-1.5">
-          <span className="block text-sm font-medium">Logo (optional)</span>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(event) => setLogoFile(event.target.files?.[0] ?? null)}
-            className="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border file:border-line file:bg-paper file:px-3 file:py-2 file:text-sm file:text-ink"
-          />
-          <p className="text-xs text-muted">PNG, JPG or WebP up to 5 MB.</p>
-        </div>
+        <ImageUpload
+          label="Logo (optional)"
+          value=""
+          file={logoFile}
+          onSelect={setLogoFile}
+          onRemove={() => setLogoFile(null)}
+          hint="PNG, JPG or WebP, up to 5 MB. You can add this later too."
+        />
 
         {serverError ? (
           <p className="rounded-md bg-accent-soft px-3 py-2 text-sm text-danger">{serverError}</p>
         ) : null}
-        {uploadNote ? <p className="text-sm text-amber-700">{uploadNote}</p> : null}
 
         <Button type="submit" loading={isSubmitting} className="w-full">
           Create account

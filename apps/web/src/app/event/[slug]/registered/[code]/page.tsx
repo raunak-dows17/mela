@@ -95,7 +95,8 @@ export default function ConfirmationPage() {
           <CheckCircle2 className="mx-auto h-8 w-8 text-success" />
           <h1 className="hero-serif mt-2 text-2xl">You&apos;re registered</h1>
           <p className="mt-1 text-sm text-muted">
-            A confirmation email is on its way to {data.registration.email}.
+            We&apos;ll email a copy to {data.registration.email}. This page is all you need at the
+            door, so save or print it now.
           </p>
         </div>
 

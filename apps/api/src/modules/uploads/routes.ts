@@ -2,7 +2,7 @@ import { Router } from "express";
 import multer from "multer";
 import { requireOrg, requireAuth } from "../../middleware/require-auth.js";
 import { badRequest } from "../../lib/errors.js";
-import { storeImage } from "../../lib/storage.js";
+import { deleteImage, storeImage } from "../../lib/storage.js";
 
 export const uploadsRouter = Router();
 
@@ -30,4 +30,14 @@ uploadsRouter.post("/", requireAuth, (req, res, next) => {
 
   const url = await storeImage(file.buffer, file.mimetype, requireOrg(req).id);
   res.status(201).json({ url });
+});
+
+// Called when a form gives up on an upload it never saved, for example because
+// creating the event failed after the image was sent.
+uploadsRouter.delete("/", requireAuth, async (req, res) => {
+  const { url } = (req.body ?? {}) as { url?: unknown };
+  if (typeof url !== "string" || !url) throw badRequest("Choose an image to remove");
+
+  await deleteImage(url, requireOrg(req).id);
+  res.json({ ok: true });
 });

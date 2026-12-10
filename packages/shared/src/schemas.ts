@@ -31,7 +31,7 @@ export const loginSchema = z.object({
 
 export const orgUpdateSchema = z.object({
   name: z.string().trim().min(2, "Name is too short").max(120).optional(),
-  phone: phoneSchema.optional(),
+  phone: phoneSchema.optional().or(z.literal("")),
   description: z.string().trim().max(600).optional().nullable(),
   logoUrl: z.url("Enter a valid URL").trim().optional().nullable().or(z.literal("")),
 });

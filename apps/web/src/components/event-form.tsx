@@ -83,12 +83,15 @@ export function EventForm({
   const router = useRouter();
   const toast = useToast();
   const [serverError, setServerError] = useState("");
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
 
   const {
     register,
     handleSubmit,
     setValue,
     watch,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<EventFormValues>({
     resolver: zodResolver(eventFormSchema),
@@ -122,15 +125,57 @@ export function EventForm({
 
   const onSubmit = async (values: EventFormValues) => {
     setServerError("");
+
+    const uploaded: string[] = [];
+    const discardUploads = () => {
+      for (const url of uploaded) {
+        void api.del("/uploads", { url }).catch(() => undefined);
+      }
+    };
+
+    // Images are uploaded only when the form is submitted. Picking a file,
+    // changing your mind, or leaving the page never leaves an orphan behind.
+    let bannerUrl = values.bannerUrl ?? "";
+    let logoUrl = values.logoUrl ?? "";
+    try {
+      if (bannerFile) {
+        const { url } = await api.upload(bannerFile);
+        uploaded.push(url);
+        bannerUrl = url;
+      }
+      if (logoFile) {
+        const { url } = await api.upload(logoFile);
+        uploaded.push(url);
+        logoUrl = url;
+      }
+    } catch (error) {
+      discardUploads();
+      setServerError(
+        error instanceof ApiError
+          ? error.message
+          : "That image could not be uploaded. Choose a JPG, PNG or WebP under 5 MB.",
+      );
+      return;
+    }
+
     const payload = {
       ...values,
+      bannerUrl,
+      logoUrl,
       startsAt: new Date(values.startsAt).toISOString(),
       endsAt: new Date(values.endsAt).toISOString(),
     };
 
     try {
       if (event) {
-        await api.patch(`/events/${event.id}`, payload);
+        const response = await api.patch<{ event: EventRecord }>(`/events/${event.id}`, payload);
+        setBannerFile(null);
+        setLogoFile(null);
+        reset({
+          ...values,
+          bannerUrl: response.event.bannerUrl ?? "",
+          logoUrl: response.event.logoUrl ?? "",
+        });
         toast.success("Event details saved");
         onSaved?.(event.id);
       } else {
@@ -139,10 +184,12 @@ export function EventForm({
         router.push(`/dashboard/events/${response.event.id}`);
       }
     } catch (error) {
+      // The event was not saved, so any image uploaded for it is unused.
+      discardUploads();
       if (error instanceof ApiError) {
         setServerError(error.message);
       } else {
-        setServerError("Could not save the event");
+        setServerError("Could not save the event. Check your connection and try again.");
       }
     }
   };
@@ -223,13 +270,23 @@ export function EventForm({
         <ImageUpload
           label="Banner"
           value={bannerUrl}
-          onChange={(url) => setValue("bannerUrl", url, { shouldValidate: true })}
-          hint="Wide images work best. 1600x900 or larger."
+          file={bannerFile}
+          onSelect={setBannerFile}
+          onRemove={() => {
+            setBannerFile(null);
+            setValue("bannerUrl", "", { shouldValidate: true });
+          }}
+          hint="Wide images work best — 1600×900 or larger."
         />
         <ImageUpload
           label="Event logo"
           value={logoUrl}
-          onChange={(url) => setValue("logoUrl", url, { shouldValidate: true })}
+          file={logoFile}
+          onSelect={setLogoFile}
+          onRemove={() => {
+            setLogoFile(null);
+            setValue("logoUrl", "", { shouldValidate: true });
+          }}
           hint="Optional. A square mark looks best."
         />
       </div>

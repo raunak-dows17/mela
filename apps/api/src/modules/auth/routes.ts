@@ -7,6 +7,7 @@ import { conflict, unauthorized } from "../../lib/errors.js";
 import { loginSchema, orgUpdateSchema, signupSchema, type LoginInput, type SignupInput } from "@mela/shared";
 import { requireAuth, requireOrg, validate } from "../../middleware/require-auth.js";
 import { toPublicOrg } from "./service.js";
+import { deleteImage } from "../../lib/storage.js";
 
 export const authRouter = Router();
 
@@ -85,6 +86,8 @@ authRouter.patch("/org", requireAuth, validate({ body: orgUpdateSchema }), async
     logoUrl?: string | null;
   };
 
+  const previousLogo = org.logoUrl;
+
   const updated = await prisma.organization.update({
     where: { id: org.id },
     data: {
@@ -94,6 +97,10 @@ authRouter.patch("/org", requireAuth, validate({ body: orgUpdateSchema }), async
       logoUrl: input.logoUrl === undefined ? undefined : input.logoUrl || null,
     },
   });
+
+  if (input.logoUrl !== undefined && previousLogo !== updated.logoUrl) {
+    void deleteImage(previousLogo, org.id).catch(() => undefined);
+  }
 
   res.json({ organization: toPublicOrg(updated) });
 });

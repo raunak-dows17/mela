@@ -1,14 +1,18 @@
-# Mela — event pages and registrations
+# Mela
 
-Organisations sign up, create an event, build a public landing page without touching code, collect registrations with a custom form, and manage participants from a dashboard.
+Mela is a small event platform. An organisation signs up, creates an event, designs the public page and registration form without writing code, then watches registrations come in and exports the list when it is done.
 
-Built for the Addon Shareware hiring assignment. **Live demo:** [web-production-1d48fd97.up.railway.app](https://web-production-1d48fd97.up.railway.app) — demo account below.
+It was built as the Addon Shareware hiring assignment.
+
+**Live:** [web-production-1d48fd97.up.railway.app](https://web-production-1d48fd97.up.railway.app)
 
 ```
 Email:    demo@mela.test
 Password: Demo@1234
-Public event: /event/techfest-2027
+Event:    /event/techfest-2027
 ```
+
+The demo organisation has three events and 252 registrations, so search, filters, pagination and the CSV export all have something real to work with.
 
 ## Screenshots
 
@@ -24,249 +28,184 @@ Public event: /event/techfest-2027
 | --- | --- |
 | ![Participants](docs/screenshots/08-participants.png) | ![Mobile public page](docs/screenshots/12-public-mobile.png) |
 
----
+## What you can do
 
-## Stack
+- Sign up, sign in, edit the organisation profile, upload a logo.
+- Create an event with dates, venue or online link, banner and logo.
+- Build the public page from eight section types — about, highlights, schedule, speakers, sponsors, venue, FAQ, contact — with two templates, an accent colour and a serif/sans choice.
+- Build the registration form from nine field types, with required fields and options for select/radio/checkbox.
+- Create ticket categories with their own capacity, close and reopen registration, set a registration window and an overall maximum.
+- Publish, unpublish or cancel an event. Cancelling keeps the registrations for export but takes the page offline.
+- Share the public page. Visitors register, get a pass code and a QR, and can print the pass.
+- Search and filter participants, open a detail drawer, and export a CSV that opens cleanly in Excel.
+- Upload images from the event form. The old file is removed when it is replaced, and nothing is uploaded until you save.
 
-| Layer | Choice | Why |
-| --- | --- | --- |
-| API | Node 22, Express 5, TypeScript | Explicit REST routes, easy to walk through in a review |
-| Data | PostgreSQL 16 + Prisma 6 | Relational data, migrations, typed queries; raw SQL only for the seat lock |
-| Web | Next.js 16 (App Router) + React 19 | Public pages need SSR and per-event metadata |
-| Styling | Tailwind CSS 4, hand-written primitives | Small dependency surface, no component-library look |
-| Validation | Zod 4, shared between API and web | One schema validates the browser and the server |
-| Forms | react-hook-form + zodResolver | Dynamic fields with per-field errors |
-| Auth | Database sessions, httpOnly cookie | Revocable, simple, no token refresh flow |
-| Uploads | Cloudinary, local folder in development | Railway disk is ephemeral; the local fallback keeps development dependency-free |
-| Email | Resend, console fallback without a key | Reliable free tier |
-| Tests | Vitest + Supertest | Real HTTP calls against a real Postgres schema |
-| Hosting | Railway: Postgres + two Node services | One project, private network between web and API |
+## How it is put together
 
-Monorepo: `apps/api`, `apps/web`, `packages/shared` (npm workspaces).
+```
+mela/
+  apps/api       Express 5 + Prisma 6 + PostgreSQL
+  apps/web       Next.js 16 App Router + React 19
+  packages/shared  Zod schemas, types, section content
+```
 
-The browser only talks to the Next.js origin. `apps/web/next.config.ts` rewrites `/api/*` to the Express server, so session cookies stay first-party and no CORS configuration is needed.
+npm workspaces. The shared package is the contract: request shapes, validation, section defaults and field definitions are imported by both the API and the browser.
 
-## Local setup
+The browser only ever talks to the Next.js origin. `apps/web/next.config.ts` rewrites `/api/*` to Express, so the session cookie stays first-party and there is no CORS setup. In production the API has no public domain at all; the web service reaches it over Railway's private network.
 
-Prerequisites: Node 20+, Docker (or any Postgres 16 instance).
+There are three main pieces of server-side logic:
+
+- `modules/events/service.ts` holds the counting and the registration state machine (`OPEN`, `NOT_STARTED`, `CLOSED`, `SOLD_OUT`, `CANCELLED`).
+- `modules/public/routes.ts` handles the public page, the registration transaction and the pass.
+- `lib/storage.ts` handles uploads and their cleanup.
+
+The rest is fairly thin routes.
+
+## Running it locally
+
+You need Node 20+ and Docker (or an existing Postgres 16).
 
 ```bash
 npm install
-docker compose up -d          # Postgres on host port 5433
-cp .env.example apps/api/.env # then edit the values
-# create apps/web/.env.local with API_URL and NEXT_PUBLIC_SITE_URL
+docker compose up -d
+cp .env.example apps/api/.env
+# apps/web/.env.local needs API_URL=http://localhost:4000
 npm run db:migrate
 npm run db:seed
-npm run dev                   # api :4000, web :3000
+npm run dev
 ```
 
-`docker-compose.yml` maps Postgres to **5433** so it does not fight with a local Postgres already using 5432. If 5433 is free, leave it. Otherwise change both the port mapping and `DATABASE_URL`.
+API on `:4000`, web on `:3000`. Postgres is mapped to host port **5433** so it does not collide with a local install on 5432.
 
-The seed creates one organisation and three events (two upcoming, one past) with 252 registrations so the dashboard, search, pagination and CSV export have something to show.
+The tests use a separate `mela_test` database and reset it each run.
 
-## Environment variables
+## Environment
 
-| Variable | Used by | Notes |
+| Variable | Service | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | api | Postgres connection string |
 | `SESSION_SECRET` | api | 32+ random characters |
-| `WEB_URL` | api | Used in confirmation email links and in the QR image URL |
-| `PORT` | api | Defaults to 4000 |
-| `TRUST_PROXY` | api | Number of proxies in front of Express (default 1). Set to 2 on Railway: edge proxy + Next.js rewrite |
-| `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | api | Optional locally. Without them uploads are saved to `apps/api/uploads` and served from `/api/uploads/static` |
-| `RESEND_API_KEY` | api | Optional locally. Without it the confirmation email is printed to the API console |
-| `MAIL_FROM` | api | Verified sender address for Resend |
-| `API_URL` | web | Express server URL used by the rewrite and by server-side public page fetches |
+| `WEB_URL` | api | Used in email links and the QR URL |
+| `PORT` | api | 4000 by default |
+| `NODE_ENV` | api | `production` enables secure cookies |
+| `TRUST_PROXY` | api | 1 locally, 2 on Railway (edge proxy + Next rewrite) |
+| `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | api | Optional locally; without them files go to `apps/api/uploads` |
+| `RESEND_API_KEY` | api | Optional locally; without it the email is printed to the console |
+| `MAIL_FROM` | api | Sender address for Resend |
+| `API_URL` | web | Where the rewrite and server-side fetches point |
 | `NEXT_PUBLIC_SITE_URL` | web | Canonical site URL |
 
-`CLOUDINARY_*` is required in production (the local fallback is disabled there for obvious reasons).
+Uploads fall back to local disk in development only. Production needs Cloudinary because the container disk is ephemeral.
 
-## Database
+## The data model, briefly
 
-Prisma schema: [`apps/api/prisma/schema.prisma`](apps/api/prisma/schema.prisma). Migrations in `apps/api/prisma/migrations`.
+Seven tables: `Organization`, `Session`, `Event`, `EventSection`, `FormField`, `TicketCategory`, `Registration`.
 
-```mermaid
-erDiagram
-  ORGANIZATION ||--o{ SESSION : has
-  ORGANIZATION ||--o{ EVENT : owns
-  EVENT ||--o{ EVENT_SECTION : has
-  EVENT ||--o{ FORM_FIELD : has
-  EVENT ||--o{ TICKET_CATEGORY : has
-  EVENT ||--o{ REGISTRATION : receives
-  TICKET_CATEGORY ||--o{ REGISTRATION : selected
+Sections, form fields and ticket categories are rows rather than one JSON blob on the event, because they are reordered, queried and validated individually. Their variable parts are JSON: a section's text lives in `content`, a field's choices in `options`, and a visitor's answers in `Registration.answers`.
 
-  ORGANIZATION { string id PK
-    string name
-    string email UK
-    string passwordHash
-    bool isActive }
-  EVENT { string id PK
-    string organizationId FK
-    string slug UK
-    datetime startsAt
-    enum status
-    int maxRegistrations
-    datetime regOpensAt
-    datetime regClosesAt }
-  EVENT_SECTION { string id PK
-    string eventId FK
-    enum type
-    int position
-    bool isVisible
-    json content }
-  FORM_FIELD { string id PK
-    string eventId FK
-    string key
-    enum type
-    bool isRequired
-    json options
-    int position }
-  TICKET_CATEGORY { string id PK
-    string eventId FK
-    int capacity }
-  REGISTRATION { string id PK
-    string eventId FK
-    string ticketCategoryId FK
-    string code UK
-    string email
-    json answers
-    enum status }
-```
+Name, email and phone are copied into real columns on `Registration`. They are the three things every management screen searches and exports, so they should not be buried in JSON. Everything the organiser invents lives in `answers`.
 
-Decisions worth knowing:
+Two details that matter:
 
-- **Sections and form fields are rows, not one JSON blob on the event.** Their order, visibility and type are queried and reordered, so they belong in columns. The text inside each section is a small document and lives in `content`. Form answers are per-event documents, so they live in `Registration.answers`, while `name`, `email` and `phone` are copied into real columns because every management screen searches and exports them.
-- **Two independent capacity limits.** Per-category `capacity`, plus an optional `maxRegistrations` on the event. Both are checked in one transaction.
-- **Status vs registration window.** Unpublishing hides the page; closing registrations keeps the page public with a closed notice; cancelling takes the page down for good and cannot be undone. Registrations also stop automatically once the event has ended.
-- **Sessions are stored hashed.** The cookie holds a random 32-byte token, the database stores its SHA-256.
-- **One confirmed registration per email per event**, enforced by a partial unique index created in a SQL migration. Cancelling a registration frees the seat.
+- One confirmed registration per email per event, case-insensitive. This is enforced by a partial unique index:
+  ```sql
+  CREATE UNIQUE INDEX "registrations_event_email_unique"
+  ON "Registration" ("eventId", lower("email"))
+  WHERE "status" = 'CONFIRMED';
+  ```
+  Because it is partial, cancelling a registration frees the email for a new one.
+- Slugs are generated on create and stay frozen after publishing, so shared links do not break.
 
-## Features
+## The last seat problem
 
-| Module | Status | Notes |
-| --- | --- | --- |
-| 1. Organisation signup / login / logout | Done | Logo upload after signup, bcrypt (cost 12), rate-limited login, server-side session |
-| 2. Organisation dashboard | Done | Events / active events / registrations, upcoming, past, recent registrations, create shortcut |
-| 3. Event creation | Done | Details, banner and logo, online/offline, venue or joining link, contact details |
-| 4. Landing page builder | Done | 8 section types, add/remove/reorder/hide, two templates, accent colour, serif/sans headings, live preview |
-| 5. Registration form builder | Done | 9 field types, required toggle, options for select/radio/checkbox, reorder, live form on the public page |
-| 6. Ticket categories & capacity | Done | CRUD, per-category capacity, event maximum, registration window, seats remaining; a limit below the confirmed count is rejected |
-| 7. Publishing & public link | Done | Readable slug, publish/unpublish, close/reopen registrations, 404 for anything not published |
-| 8. Participant registration | Done | Unique pass ID, chosen category, confirmation page, QR pass, confirmation email |
-| 9. Event management | Done | Per-event stats, participant table, search, category and date filters, pagination, detail view, CSV export, cancel event |
-| 11. UI/UX | Done | Responsive down to 360px, loading skeletons, empty states, inline validation, toasts |
+Two people submitting for the last seat at the same time is the one place where a simple `count()` is not enough. Both requests can read "one seat left" before either inserts.
 
-**Bonus:** QR ticket, second template, 19 tests.
-
-Not built: admin panel, drag-and-drop reordering (up/down buttons instead), file-upload field type, multiple event images, promotional video, registrations-over-time chart, waitlist, check-in.
-
-## Security notes
-
-- Every private query is scoped by `organizationId` taken from the session, never from the request body or query string. Each event route resolves through `getOwnedEvent()`, which returns **404** for another organisation's event so IDs cannot be probed.
-- Zod validates every write endpoint. Registration answers are validated against the event's own field definitions, including dropdown/radio options.
-- Passwords: bcrypt, cost 12. Login returns one message for unknown email and wrong password.
-- Session cookie: `httpOnly`, `secure` in production, `SameSite=Lax`, 7 days, deleted on logout.
-- No separate CSRF token: session cookies are `SameSite=Lax` and every mutation is a JSON request to the same origin through the Next.js rewrite, so a cross-site form post cannot carry them. If the app were ever served from a different origin than the API, this would need rethinking.
-- Rate limits: login 10/min/IP, signup 5/min/IP, registration 20/min/IP. `TRUST_PROXY` tells Express how many forwarding hops to skip so each visitor keeps their own bucket.
-- Uploads: MIME and 5 MB limit checked server-side.
-- Event copy is rendered as plain text (`whitespace-pre-line`), never as raw HTML. Values interpolated into the confirmation email are HTML-escaped.
-- Public queries filter on `status = PUBLISHED` before serialisation.
-
-## Concurrency
-
-Two people submitting the last seat at the same time is the one place where a naive check-then-insert breaks. Registrations run inside a transaction that locks the event row first:
+The API opens a transaction and locks the event row:
 
 ```ts
-await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+await prisma.$transaction(async (tx) => {
+  await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${event.id} FOR UPDATE`;
+  // re-read the event, re-count, then insert
+});
 ```
 
-The lock serialises only registrations for that one event. Within the transaction the API re-checks the published state, the registration window, the event maximum and the category capacity, then inserts. A partial unique index backstops duplicate emails. The integration suite fires two parallel registrations at a one-seat category and asserts `201` + `409`.
+The second request waits for the first to commit, then reads fresh counts and gets a 409. The lock is per event, so other events keep working normally. Changing the limit, changing ticket capacity and deleting a ticket take the same lock, otherwise an edit could race a registration.
+
+The unique index is the second line of defence for duplicate emails. It is not a seat guard — two different people can still race for one seat, which is exactly what the lock is for.
+
+## Uploads
+
+The form does not upload as soon as a file is picked. It shows a local preview, and the file is sent only when you press save. If you change your mind, remove it, or close the tab, nothing was uploaded in the first place.
+
+When an event's banner or logo is replaced or removed, the API deletes the old file from Cloudinary after the update. Deleting an event removes its images too. Deleting an upload from another organisation's folder is refused, so the URL cannot be used as a weapon.
+
+There is one narrow window left: if the browser dies between the upload and the save, the file stays in Cloudinary. A periodic "delete uploads older than a day that nothing references" job would close it; that is noted below rather than hidden.
+
+## Auth and safety
+
+Sessions are rows in Postgres. The cookie holds a random 32-byte token; the database stores its SHA-256. That makes logout and revocation immediate, which a stateless JWT would not give without a blocklist.
+
+- Cookie: `httpOnly`, `SameSite=Lax`, `secure` in production, seven days.
+- Passwords: bcrypt cost 12. Unknown emails still pay for a dummy comparison, and the error message is identical, so timing and wording do not reveal whether an account exists.
+- Rate limits: login 10/min, signup 5/min, registration 20/min per IP.
+- Every private query is scoped by the session's `organizationId`. Event routes resolve through `getOwnedEvent()`, which returns **404** for another organisation's event so IDs cannot be probed.
+- No CSRF token. The cookie is `SameSite=Lax`, every mutation is a JSON request to the same origin through the rewrite, and a cross-site form post cannot carry the cookie. This assumption is written down because it would need revisiting if the API were ever served from a different origin.
+- Search input escapes `%`, `_` and `\` before it reaches SQL `LIKE`. CSV cells are escaped and formula-prefixed values are neutralised.
+- JSON bodies are capped at 1 MB (413), uploads at 5 MB (JPEG, PNG, WebP only).
 
 ## Tests
 
 ```bash
-npm test          # uses a separate mela_test database, reset before each run
+npm test
 ```
 
-Nineteen tests cover signup (no password hash in responses), identical login errors, cross-organisation 404s, section/form publishing, option validation, duplicate email, the seat race, participant search and CSV output, unpublished pages disappearing, date and limit validation, malformed JSON, the QR image, cancelling an event, and the shared answer-schema edge cases.
+Twenty-one tests run against a real Postgres database, not mocks. They cover signup and login (including that no password hash leaks), cross-organisation 404s, publish gates, duplicate email, the parallel last-seat race, CSV output, malformed JSON, the QR image, event limits and cancellation, upload ownership, and the shared answer-schema edge cases.
 
-The suite expects Postgres on `localhost:5433` (same Docker service) and creates `mela_test` automatically. Override with `TEST_DATABASE_URL`.
+Type checking is separate: `npx tsc --noEmit -p apps/api/tsconfig.json` (same for `apps/web` and `packages/shared`). The production build is `npm run build`.
 
-## Deployment (Railway)
+## Deploy
 
-One project with three services: `Postgres`, `api` and `web`. Both app services build from the repo root because it is an npm workspace.
+One Railway project with three services: Postgres, `api`, `web`. Both app services build from the repository root because it is a workspace.
 
-**1. Postgres** — *New → Database → PostgreSQL*. Railway exposes `DATABASE_URL` to the other services through a reference variable.
+**api**
 
-**2. API service** — *New → GitHub repo*. Settings:
+- Build: `npm ci --include=dev --no-audit --no-fund && npm run db:generate -w @mela/api && npm run build -w @mela/api`
+- Start: `npm run db:deploy -w @mela/api && node apps/api/dist/index.js`
+- Health check: `/api/health`
+- Watch paths: `apps/api/**`, `packages/shared/**`
 
-| Setting | Value |
-| --- | --- |
-| Build command | `npm ci --include=dev --no-audit --no-fund && npm run db:generate -w @mela/api && npm run build -w @mela/api` |
-| Start command | `npm run db:deploy -w @mela/api && node apps/api/dist/index.js` |
-| Health check | `/api/health` |
-| Watch paths | `apps/api/**`, `packages/shared/**` |
+**web**
 
-Variables: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `SESSION_SECRET` (32+ random characters), `WEB_URL=https://<web-domain>`, `NODE_ENV=production`, `PORT=4000`, `TRUST_PROXY=2`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`.
+- Build: `npm ci --include=dev && npm run build -w @mela/web`
+- Start: `npm run start -w @mela/web`
+- Watch paths: `apps/web/**`, `packages/shared/**`
 
-The API does not need a public domain: the web service reaches it over Railway's private network as `api.railway.internal:4000`.
+Variables follow the table above. On Railway: `TRUST_PROXY=2`, `API_URL=http://api.railway.internal:4000`, and `WEB_URL` / `NEXT_PUBLIC_SITE_URL` set to the generated web domain. The API needs no public domain.
 
-**3. Web service** — same repo. Build `npm ci --include=dev && npm run build -w @mela/web`, start `npm run start -w @mela/web`. Variables: `API_URL=http://api.railway.internal:4000` and `NEXT_PUBLIC_SITE_URL=https://<web-domain>`. Generate a domain under *Settings → Networking*.
+Two practical notes from doing it for real:
 
-`next start` picks up `PORT` from the environment, and the `/api/*` rewrite keeps session cookies first-party on the web domain.
+- The Prisma CLI is a **production** dependency, because `migrate deploy` runs on every start. It is not a build-only tool here.
+- Use the workspace scripts (`npm run db:deploy -w @mela/api`). Running `npx prisma` from the repo root fails because npm nests the CLI under `apps/api/node_modules`, and that cost me a failed deploy before I moved to the scripts.
 
-**4. Seed the demo data once** (optional, makes the reviewer's login instant):
+`prisma migrate deploy` runs before the server starts, so schema changes ship with the deploy. Seed once with `npm run db:seed` pointed at the Railway database if you want the demo data.
 
-```bash
-$env:DATABASE_URL="<public Postgres URL from Railway>"
-npm run db:seed
-```
+## Scope
 
-The Prisma CLI is a production dependency because `migrate deploy` runs on every API start, so schema changes ship with the deploy. Workspace scripts (`npm run db:deploy -w @mela/api`) are used instead of bare `npx prisma` so npm resolves the workspace's binary. `CLOUDINARY_*` and `RESEND_API_KEY` are not optional in production: uploads have no writable disk to fall back to, and without a Resend key confirmations only go to the API log.
+Deliberately left out: an admin panel, drag-and-drop reordering (up/down buttons do the same job and are keyboard accessible), an upload field type for registration forms, charts, waitlist and check-in.
 
-### Pre-submit checklist
+Known gaps worth naming:
 
-Cross-org URL tampering returns 404 · draft, unpublished and cancelled events return 404 · closed/sold-out states render · mobile at 360px · CSV opens in Excel with the BOM intact · confirmation email arrives with a working QR · Cloudinary URL in the banner field · `.env` not committed · demo login works in an incognito window.
+- No UI for cancelling a single registration, although the schema and index already support it.
+- Deleting a form field leaves older values in `Registration.answers`; they disappear from the CSV because headers come from the current fields.
+- Ticket deletion counts cancelled registrations, so a category with only cancelled registrations cannot be removed without a data fix.
+- Participant date filters use UTC day boundaries.
+- Sessions are not rotated on login, and there is no "sign out everywhere".
+- Confirmation email is fire-and-forget: a Resend failure is logged, the registration still succeeds, and nothing retries.
+- Until a sending domain is verified, Resend's test sender only delivers to the account owner's address.
+- The health endpoint does not query the database, so a database outage shows up as 500s rather than a failing health check.
+- Rate limits are in memory, which is per instance.
+- `npm audit` reports advisories in the Prisma CLI's own dependencies. They are not in the server bundle, and the offered fix downgrades Prisma, so it stays where it is.
 
-## Scripts
+## About the build
 
-| Command | Does |
-| --- | --- |
-| `npm run dev` | API and web together |
-| `npm run dev:api` / `npm run dev:web` | One at a time |
-| `npm run db:migrate` | Prisma migrate (dev) |
-| `npm run db:seed` | Demo organisation, events and registrations |
-| `npm run db:studio` | Prisma Studio |
-| `npm test` | API integration tests |
-| `npm run build` | Build API bundle and Next app |
-| `npm run format` | Prettier |
-
-## Assumptions
-
-- Full name, email and phone are built-in fields on every registration form (name and email required). Other fields are configurable. Participant search and the export need those three.
-- An email can register once per event; a cancelled registration frees the seat.
-- Slugs are generated at creation and stay stable after publishing, so shared links do not break.
-- A published event stays visible after registrations close; only unpublished, cancelled or deleted events return 404.
-- Cancelling an event keeps its registrations so they can still be exported; the public page and registration both stop.
-- Times are stored in UTC. The dashboard renders them in the viewer's timezone; confirmation emails use IST.
-- Event capacity is optional (unlimited when empty); category capacity is mandatory.
-
-## Known issues
-
-- No waitlist, check-in or "cancel a single registration" flow in the UI, even though the schema and unique index already allow cancelled registrations.
-- Deleting a form field leaves older values inside `Registration.answers`; they disappear from the CSV because headers come from the current fields. A cleanup migration would be the next step.
-- Ticket deletion counts cancelled registrations too, so a category with only cancelled registrations cannot be deleted without a data fix.
-- Uploads fall back to local disk in development; production requires Cloudinary.
-- Public pages are fetched on every request (`no-store`) because seat counts must be accurate. A CDN cache with revalidation would be the next step.
-- Participant date filters use UTC day boundaries, so a registration made at 04:00 IST is grouped with the previous UTC day.
-- Sessions are fixed at seven days and not rotated on login; logging in again on a second device leaves the first session alive.
-- The registration window uses fixed dates only; there is no "close when full" toggle because running out of seats already closes registration.
-- Confirmation email is fire-and-forget with no retry: a Resend failure is logged but the registration still succeeds. An outbox worker is the next step.
-- Until a sending domain is verified in Resend, the test sender (`onboarding@resend.dev`) only delivers to the Resend account owner's address. Set `MAIL_FROM` to a verified domain before claiming general email delivery.
-- `npm audit` reports four high-severity advisories inside the Prisma CLI's own dependencies (`@prisma/config` → `deepmerge-ts`, `effect`). The CLI is installed in production because `migrate deploy` runs on start, but those packages are not in the server bundle (`apps/api/dist/index.js`), and the offered fix downgrades Prisma, so it stays on 6.19.3.
-- Rate limits are held in memory, so they apply per instance. A second API replica would weaken them until a shared store (Redis) is added.
-- The health endpoint does not query the database, so a database outage surfaces as 500s rather than a failing health check.
-
-## How this was built
-
-An AI coding assistant was used for scaffolding and boilerplate, which the assignment allows. The architecture, the seat-lock transaction, the validation surface and the gaps above are documented here so any part of it can be explained or changed in a live walkthrough. `npm test` exercises the risky paths against a real database rather than mocks.
+I used an AI assistant for scaffolding, boilerplate and a first pass at the tests. The schema, the seat-lock transaction, the validation surface and the decisions above are mine, and I can explain or change any of them in a live walkthrough. The gaps are written down here rather than left for someone to discover.
