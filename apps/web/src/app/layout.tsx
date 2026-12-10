@@ -17,6 +17,7 @@ const serif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "Mela - events that feel handmade",
   description: "Create an event page, open registrations and manage attendees in one place.",
 };
