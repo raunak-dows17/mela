@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { buildAnswersSchema, type FieldType } from "@mela/shared";
 import { api, ApiError } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { formatPublicDate } from "@/lib/format";
 import type { FormFieldRecord, PublicEventResponse, TicketCategory } from "@/lib/types";
 import { Button, Field, Input, Select } from "@/components/ui";
 
@@ -129,7 +129,7 @@ function stateMessage(data: PublicEventResponse) {
   switch (data.state) {
     case "NOT_STARTED":
       return data.event.regOpensAt
-        ? `Registration opens on ${formatDate(data.event.regOpensAt)}.`
+        ? `Registration opens on ${formatPublicDate(data.event.regOpensAt)}.`
         : "Registration has not opened yet.";
     case "CLOSED":
       return "Registrations are closed for this event.";

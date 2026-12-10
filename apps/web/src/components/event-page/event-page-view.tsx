@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { ArrowRight, CalendarDays, Clock, MapPin, Users, Video } from "lucide-react";
-import { formatRange, initials } from "@/lib/format";
+import { formatPublicRange, initials } from "@/lib/format";
 import type { PublicEventResponse } from "@/lib/types";
 import { hasSectionContent } from "@/lib/sections";
 import { SectionRenderer } from "@/components/event-page/section-renderer";
@@ -36,7 +36,7 @@ export function EventPageView({
     <>
       <span className="inline-flex items-center gap-1.5">
         <CalendarDays className="h-4 w-4" />
-        {formatRange(event.startsAt, event.endsAt)}
+        {formatPublicRange(event.startsAt, event.endsAt)}
       </span>
       <span className="inline-flex items-center gap-1.5">
         {event.mode === "ONLINE" ? (
@@ -178,7 +178,7 @@ export function EventPageView({
                   <CalendarDays className="h-4 w-4 text-[var(--event-accent)]" />
                   <div>
                     <dt className="text-xs text-muted">Date</dt>
-                    <dd>{formatRange(event.startsAt, event.endsAt)}</dd>
+                    <dd>{formatPublicRange(event.startsAt, event.endsAt)}</dd>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
