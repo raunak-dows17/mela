@@ -4,7 +4,7 @@ Mela is a small event platform. An organisation signs up, creates an event, desi
 
 It was built as the Addon Shareware hiring assignment.
 
-**Live:** [web-production-1d48fd97.up.railway.app](https://web-production-1d48fd97.up.railway.app)
+**Live:** [mela-events.up.railway.app](https://mela-events.up.railway.app)
 
 ```
 Email:    demo@mela.test
