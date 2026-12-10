@@ -51,6 +51,9 @@ export const formatDateTime = (value: string | Date) =>
 export const formatPublicDate = (value: string | Date) =>
   publicDateFormatter.format(new Date(value));
 
+export const formatPublicDateTime = (value: string | Date) =>
+  `${formatPublicDate(value)}, ${publicTimeFormatter.format(new Date(value))}`;
+
 export const formatPublicRange = (start: string | Date, end: string | Date) => {
   const startDate = new Date(start);
   const endDate = new Date(end);

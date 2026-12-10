@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Printer } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatPublicDateTime } from "@/lib/format";
 import { Button, Card, Spinner } from "@/components/ui";
 
 type Confirmation = {
@@ -104,7 +104,7 @@ export default function ConfirmationPage() {
             <p className="text-xs uppercase tracking-wider text-muted">Event</p>
             <p className="mt-1 text-lg font-medium">{data.event.name}</p>
             <p className="text-sm text-muted">
-              {formatDateTime(data.event.startsAt)}
+              {formatPublicDateTime(data.event.startsAt)}
               {data.event.mode === "ONLINE"
                 ? " · Online"
                 : data.event.venue
